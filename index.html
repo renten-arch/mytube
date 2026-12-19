@@ -392,7 +392,10 @@
       key !== undefined ? tx.objectStore(store).put(val, key) : tx.objectStore(store).put(val);
       tx.oncomplete = () => res();
     });
-
+const dbGetAll = (store) => new Promise((res) => {
+      const req = db.transaction(store, 'readonly').objectStore(store).getAll();
+      req.onsuccess = () => res(req.result || []); req.onerror = () => res([]);
+    });
     let allVideos = [];
     let channelAvatars = {}; // { channelNameLower: blobUrl }
     let previewMap = {};
@@ -515,11 +518,17 @@
       }
       await walkVideos(rootHandle);
 
-          // 6. Hợp nhất dữ liệu (Tối ưu tốc độ mở kho, đọc ảnh bìa khi cuộn tới)
+              // 6. Hợp nhất dữ liệu siêu tốc (Đọc IndexedDB 1 lần duy nhất)
+      const allSavedList = await dbGetAll('videos');
+      const savedMap = {};
+      for (const item of allSavedList) {
+        savedMap[item.fileName] = item;
+      }
+
       const merged = [];
       for (const vf of videoFiles) {
         const row = csvMap[vf.fileName.toLowerCase()] || {};
-        const saved = (await dbGet('videos', vf.fileName)) || {};
+        const saved = savedMap[vf.fileName] || {};
 
         const thumbUrl = saved.autoThumb || null;
         const thumbHandle = thumbMap[vf.baseName.toLowerCase()] || null;
