@@ -82,7 +82,7 @@
       background: #1a1a1a; border-radius: 10px; overflow: hidden;
     }
     .thumb-wrap img, .thumb-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .thumb-wrap video { position: absolute; inset: 0; z-index: 2; }
+        .thumb-wrap video, .thumb-wrap img.preview-webp { position: absolute; inset: 0; z-index: 2; }
     .duration-badge {
       position: absolute; bottom: 6px; right: 6px; z-index: 3;
       background: rgba(0,0,0,0.85); color: #fff; font-size: 0.72rem;
@@ -395,6 +395,7 @@
 
     let allVideos = [];
     let channelAvatars = {}; // { channelNameLower: blobUrl }
+    let previewMap = {};
     let actorProfiles = {};  // { canonicalName: { name, aliases[], country, birth, bio } }
     let actorAliasMap = {};  // { anyAliasLower: canonicalName }
     let activeChannel = 'ALL'; // 'ALL' | 'FAV' | channelName
@@ -480,9 +481,20 @@
           }
         }
       } catch (e) {}
-
+      // 4b. Đọc ảnh động xem trước trong Previews/
+      previewMap = {};
+      try {
+        const previewsDir = await rootHandle.getDirectoryHandle('Previews');
+        for await (const entry of previewsDir.values()) {
+          if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.webp')) {
+            const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+            previewMap[base] = entry;
+          }
+        }
+      } catch (e) {}
+      
       // 5. Quét video & tự nhận diện tên thư mục làm tên Kênh
-      const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors'];
+      const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews'];
       async function walkVideos(dir, parentFolder = '') {
         for await (const entry of dir.values()) {
           if (entry.kind === 'file') {
@@ -823,7 +835,7 @@
 
     const previewVideo = document.createElement('video');
     previewVideo.muted = true; previewVideo.playsInline = true; previewVideo.preload = 'metadata';
-    let previewInterval = null, previewUrl = null;
+        let previewInterval = null, previewUrl = null;
 
     async function runPreviewOnElement(container, vid) {
       stopActivePreview();
@@ -832,6 +844,22 @@
       badge.textContent = '⏳ Đang tải...';
       container.appendChild(badge);
 
+      // Ưu tiên 1: Dùng ảnh động .webp siêu nhẹ trong thư mục Previews/ (Mượt tức thì)
+      const pHandle = previewMap[vid.baseName.toLowerCase()];
+      if (pHandle) {
+        try {
+          const pFile = await pHandle.getFile();
+          previewUrl = URL.createObjectURL(pFile);
+          const img = document.createElement('img');
+          img.className = 'preview-webp';
+          img.src = previewUrl;
+          img.onload = () => { badge.textContent = '▶ XEM TRƯỚC'; };
+          container.appendChild(img);
+          return;
+        } catch (e) {}
+      }
+
+      // Ưu tiên 2 (Dự phòng): Nếu chưa tạo .webp thì mới chạy trực tiếp từ file video gốc
       try {
         const file = await vid.fileHandle.getFile();
         previewUrl = URL.createObjectURL(file);
@@ -843,14 +871,8 @@
         };
         previewVideo.onloadedmetadata = () => {
           const dur = previewVideo.duration || 10;
-          const points = [dur * 0.15, dur * 0.45, dur * 0.75];
-          let idx = 0;
-          previewVideo.currentTime = points[0];
+          previewVideo.currentTime = dur * 0.15;
           previewVideo.play().catch(() => {});
-          previewInterval = setInterval(() => {
-            idx = (idx + 1) % points.length;
-            previewVideo.currentTime = points[idx];
-          }, 2800);
         };
         previewVideo.onerror = () => {
           badge.textContent = '⚠️ Lỗi định dạng';
@@ -864,10 +886,9 @@
       clearInterval(previewInterval);
       previewVideo.pause(); previewVideo.removeAttribute('src');
       if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
-      document.querySelectorAll('.preview-badge').forEach(el => el.remove());
+      document.querySelectorAll('.preview-badge, .preview-webp').forEach(el => el.remove());
       if (previewVideo.parentNode) previewVideo.parentNode.removeChild(previewVideo);
     }
-
     // --- Watch Page (YouTube Layout + Smart Recommendations) ---
     const watchPage = document.getElementById('watchPage');
     const videoStage = document.getElementById('videoStage');
