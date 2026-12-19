@@ -252,7 +252,7 @@
   <!-- Watch Page (2-Part YouTube Mobile Layout) -->
   <div id="watchPage">
     <div class="video-stage" id="videoStage">
-      <video id="mainVideo" playsinline></video>
+      <video id="mainVideo" playsinline muted></video>
       <div class="seek-hud" id="seekHud"></div>
       <button class="floating-pill" id="lock2xBadge">🔒 2.0x (Chạm để tắt)</button>
       <button id="unlockTouchBtn">🔓 Mở khóa cảm ứng</button>
@@ -277,6 +277,7 @@
           <div class="player-controls">
             <div style="display:flex; gap:8px; align-items:center;">
               <button id="playPauseBtn">⏸</button>
+              <button id="muteBtn" title="Bật/Tắt tiếng">🔇</button>
               <button id="nextEpBtn" style="display:none;">⏭ Tập tiếp</button>
               <span class="time-text" id="timeDisplay">00:00 / 00:00</span>
             </div>
@@ -774,6 +775,21 @@
     const seekSlider = document.getElementById('seekSlider');
     const timeDisplay = document.getElementById('timeDisplay');
     const playPauseBtn = document.getElementById('playPauseBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    // Đọc tùy chọn cuối cùng từ bộ nhớ (nếu chưa từng bấm thì mặc định là true - tắt tiếng)
+    let isUserMuted = localStorage.getItem('mytube_muted') !== 'false';
+    mainVideo.muted = isUserMuted;
+    muteBtn.textContent = isUserMuted ? '🔇' : '🔊';
+
+    muteBtn.onclick = (e) => {
+      e.stopPropagation();
+      isUserMuted = !isUserMuted;
+      mainVideo.muted = isUserMuted;
+      muteBtn.textContent = isUserMuted ? '🔇' : '🔊';
+      localStorage.setItem('mytube_muted', isUserMuted); // Lưu lại tùy chọn mới nhất
+      showHud(isUserMuted ? '🔇 Đã tắt tiếng (Phát nền)' : '🔊 Đã bật tiếng');
+      showOverlay();
+    };
     const nextEpBtn = document.getElementById('nextEpBtn');
     const errorBox = document.getElementById('errorBox');
 
@@ -875,6 +891,8 @@
             vid.progress = 1; // Đánh dấu đã mở xem -> xóa nhãn NEW
             saveVideoState(vid);
           }
+          mainVideo.muted = isUserMuted;
+          muteBtn.textContent = isUserMuted ? '🔇' : '🔊';
           mainVideo.play().catch(() => {});
           playPauseBtn.textContent = '⏸';
         };
