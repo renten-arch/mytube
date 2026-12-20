@@ -276,7 +276,10 @@
 <body>
 
   <header>
-    <div class="logo" id="homeLogo"><span class="logo-icon">▶</span> MyTube</div>
+    <div class="logo" id="homeLogo">
+      <span class="logo-icon">▶</span> MyTube
+      <span id="appVersionBadge" style="font-size:0.7rem; background:#272727; color:#aaa; padding:2px 6px; border-radius:8px; font-weight:600;"></span>
+    </div>
     <div class="controls-bar">
       <input type="search" id="searchInput" placeholder="Tìm phim, kênh, diễn viên..." />
       <select id="sortSelect" title="Sắp xếp">
@@ -284,6 +287,7 @@
         <option value="year">Năm mới nhất</option>
         <option value="random">🎲 Ngẫu nhiên</option>
       </select>
+      <button id="rescanBtn" title="Quét lại ổ cứng khi có phim mới">🔄</button>
       <button class="primary" id="pickDirBtn">📂 Mở kho</button>
     </div>
   </header>
@@ -383,7 +387,22 @@
     </div>
   </div>
   <script>
-    const DB_NAME = 'MyTubeOfflineDB_v2';
+    // Tự động đọc số phiên bản từ dòng CACHE_NAME bên trong file sw.js
+    fetch('./sw.js', { cache: 'no-store' })
+      .then(r => r.text())
+      .then(txt => {
+        const m = txt.match(/CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+        if (m) {
+          // Rút gọn 'myfilm-launcher-v12' thành 'v12' (hoặc hiện nguyên tên nếu không có v...)
+          const ver = m[1].match(/v\d+[\w.-]*/i);
+          document.getElementById('appVersionBadge').textContent = ver ? ver[0] : m[1];
+        }
+      })
+      .catch(() => {
+        document.getElementById('appVersionBadge').textContent = 'offline';
+      });
+
+    const DB_NAME = 'MyTubeOfflineDB_v3';
     let db;
     function initDB() {
       return new Promise((resolve) => {
@@ -392,6 +411,7 @@
           const d = e.target.result;
           if (!d.objectStoreNames.contains('videos')) d.createObjectStore('videos', { keyPath: 'fileName' });
           if (!d.objectStoreNames.contains('handles')) d.createObjectStore('handles');
+          if (!d.objectStoreNames.contains('cache')) d.createObjectStore('cache');
         };
         req.onsuccess = () => { db = req.result; resolve(); };
       });
@@ -405,7 +425,7 @@
       key !== undefined ? tx.objectStore(store).put(val, key) : tx.objectStore(store).put(val);
       tx.oncomplete = () => res();
     });
-const dbGetAll = (store) => new Promise((res) => {
+    const dbGetAll = (store) => new Promise((res) => {
       const req = db.transaction(store, 'readonly').objectStore(store).getAll();
       req.onsuccess = () => res(req.result || []); req.onerror = () => res([]);
     });
@@ -451,87 +471,112 @@ const dbGetAll = (store) => new Promise((res) => {
       if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') await loadWorkspace(dirHandle);
     }
 
-    async function loadWorkspace(rootHandle) {
+        async function loadWorkspace(rootHandle, forceRescan = false) {
       document.getElementById('emptyState').style.display = 'none';
-      channelAvatars = {};
-      actorProfiles = {};
-      actorAliasMap = {};
-      const thumbMap = {};
-      const videoFiles = [];
+      const grid = document.getElementById('videoGrid');
+
+      let thumbMap = {};
+      let videoFiles = [];
       let csvMap = {};
+      let avatarHandles = {};
 
-      // 1. Đọc actors.csv (nếu có) để chuẩn hóa đa tên gọi (Họ Tên / Tên Họ / Chữ Nhật)
-      try {
-        const actHandle = await rootHandle.getFileHandle('actors.csv');
-        const actText = await (await actHandle.getFile()).text();
-        parseActorsCSV(actText);
-      } catch (e) {}
+      // Kiểm tra xem đã có bản lưu cấu trúc thư mục trong IndexedDB chưa
+      const cached = !forceRescan ? await dbGet('cache', 'workspaceData') : null;
 
-      // 2. Đọc data.csv (12 cột)
-      try {
-        const csvHandle = await rootHandle.getFileHandle('data.csv');
-        const csvText = await (await csvHandle.getFile()).text();
-        csvMap = parseFilmsCSV(csvText);
-      } catch (e) {}
+      if (cached && cached.videoFiles && cached.videoFiles.length > 0) {
+        // Nạp tức thì từ bộ nhớ đệm (dưới 0.3 giây, không cần quét lại ổ cứng OTG)
+        videoFiles = cached.videoFiles;
+        thumbMap = cached.thumbMap || {};
+        previewMap = cached.previewMap || {};
+        csvMap = cached.csvMap || {};
+        avatarHandles = cached.avatarHandles || {};
+        actorProfiles = cached.actorProfiles || {};
+        actorAliasMap = cached.actorAliasMap || {};
+      } else {
+        // Quét ổ cứng (Chỉ chạy lần đầu hoặc khi bấm nút 🔄 Quét lại)
+        grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:#aaa;">⏳ Đang quét danh sách tệp từ ổ cứng (Chỉ mất thời gian ở lần đầu)...</div>';
+        actorProfiles = {};
+        actorAliasMap = {};
+        previewMap = {};
 
-      // 3. Đọc ảnh đại diện Kênh trong Avatars/ (hoặc Actors/)
-      for (const folderName of ['Avatars', 'Actors']) {
         try {
-          const avDir = await rootHandle.getDirectoryHandle(folderName);
+          const actHandle = await rootHandle.getFileHandle('actors.csv');
+          const actText = await (await actHandle.getFile()).text();
+          parseActorsCSV(actText);
+        } catch (e) {}
+
+        try {
+          const csvHandle = await rootHandle.getFileHandle('data.csv');
+          const csvText = await (await csvHandle.getFile()).text();
+          csvMap = parseFilmsCSV(csvText);
+        } catch (e) {}
+
+        try {
+          const avDir = await rootHandle.getDirectoryHandle('Avatars');
           for await (const entry of avDir.values()) {
             if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
               const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              channelAvatars[base] = URL.createObjectURL(await entry.getFile());
+              avatarHandles[base] = entry;
             }
           }
         } catch (e) {}
-      }
 
-      // 4. Đọc ảnh bìa trong Thumbnails/
-      try {
-        const thumbsDir = await rootHandle.getDirectoryHandle('Thumbnails');
-        for await (const entry of thumbsDir.values()) {
-          if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
-            const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-            thumbMap[base] = entry;
-          }
-        }
-      } catch (e) {}
-      // 4b. Đọc ảnh động xem trước trong Previews/
-      previewMap = {};
-      try {
-        const previewsDir = await rootHandle.getDirectoryHandle('Previews');
-        for await (const entry of previewsDir.values()) {
-          if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.webp')) {
-            const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-            previewMap[base] = entry;
-          }
-        }
-      } catch (e) {}
-      
-      // 5. Quét video & tự nhận diện tên thư mục làm tên Kênh
-      const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews'];
-      async function walkVideos(dir, parentFolder = '') {
-        for await (const entry of dir.values()) {
-          if (entry.kind === 'file') {
-            const lower = entry.name.toLowerCase();
-            if (VIDEO_EXTS.some(ext => lower.endsWith(ext))) {
-              videoFiles.push({
-                fileName: entry.name,
-                baseName: entry.name.replace(/\.[^/.]+$/, ''),
-                folderChannel: parentFolder || 'Kho Phim',
-                handle: entry
-              });
+        try {
+          const thumbsDir = await rootHandle.getDirectoryHandle('Thumbnails');
+          for await (const entry of thumbsDir.values()) {
+            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
+              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+              thumbMap[base] = entry;
             }
-          } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
-            const nextChannel = (entry.name.toLowerCase() === 'videos') ? parentFolder : entry.name;
-            await walkVideos(entry, nextChannel);
+          }
+        } catch (e) {}
+
+        try {
+          const previewsDir = await rootHandle.getDirectoryHandle('Previews');
+          for await (const entry of previewsDir.values()) {
+            if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.webp')) {
+              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+              previewMap[base] = entry;
+            }
+          }
+        } catch (e) {}
+
+        const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews'];
+        async function walkVideos(dir, parentFolder = '') {
+          for await (const entry of dir.values()) {
+            if (entry.kind === 'file') {
+              const lower = entry.name.toLowerCase();
+              if (VIDEO_EXTS.some(ext => lower.endsWith(ext))) {
+                videoFiles.push({
+                  fileName: entry.name,
+                  baseName: entry.name.replace(/\.[^/.]+$/, ''),
+                  folderChannel: parentFolder || 'Kho Phim',
+                  handle: entry
+                });
+              }
+            } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
+              const nextChannel = (entry.name.toLowerCase() === 'videos') ? parentFolder : entry.name;
+              await walkVideos(entry, nextChannel);
+            }
           }
         }
-      }
-      await walkVideos(rootHandle);
+        await walkVideos(rootHandle);
 
-              // 6. Hợp nhất dữ liệu siêu tốc (Đọc IndexedDB 1 lần duy nhất)
+        // Lưu lại bản đồ thư mục vào IndexedDB cho các lần mở sau
+        await dbPut('cache', {
+          videoFiles, thumbMap, previewMap, csvMap, avatarHandles, actorProfiles, actorAliasMap
+        }, 'workspaceData');
+      }
+
+      // Tạo URL cho ảnh đại diện Kênh
+      channelAvatars = {};
+      for (const [k, handle] of Object.entries(avatarHandles)) {
+        try {
+          channelAvatars[k] = URL.createObjectURL(await handle.getFile());
+        } catch (e) {}
+      }
+
+      // Hợp nhất dữ liệu siêu tốc từ RAM
       const allSavedList = await dbGetAll('videos');
       const savedMap = {};
       for (const item of allSavedList) {
@@ -1542,6 +1587,13 @@ const dbGetAll = (store) => new Promise((res) => {
     }
 
     document.getElementById('pickDirBtn').onclick = pickDirectory;
+        document.getElementById('rescanBtn').onclick = async () => {
+      const dirHandle = await dbGet('handles', 'rootDir');
+      if (!dirHandle) return pickDirectory();
+      if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
+        await loadWorkspace(dirHandle, true);
+      }
+    };
     document.getElementById('emptyPickBtn').onclick = pickDirectory;
     document.getElementById('homeLogo').onclick = () => {
       activeChannel = 'ALL';
