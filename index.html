@@ -271,7 +271,22 @@
     .ep-info { width: 100%; min-width: 0; }
     .ep-name { font-size: 0.92rem; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ep-sub { font-size: 0.78rem; color: var(--subtext); margin-top: 3px; }
-        /* --- Chế độ chọn nhiều (Kích hoạt bằng nhấn giữ) --- */
+       /* --- Tiêu đề nhóm Kênh khi xếp gom nhóm --- */
+    .channel-group-header {
+      grid-column: 1 / -1;
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 4px 4px; margin-top: 6px;
+      border-bottom: 1px solid #262626;
+      font-size: 1.05rem; font-weight: 700; color: #fff;
+      cursor: pointer;
+    }
+    .channel-group-header:first-child { margin-top: 0; padding-top: 4px; }
+    .channel-group-header:hover { color: var(--accent); }
+    .channel-group-count {
+      font-size: 0.78rem; font-weight: 600; color: var(--subtext);
+      background: var(--chip-bg); padding: 2px 8px; border-radius: 12px;
+    }
+    /* --- Chế độ chọn nhiều (Kích hoạt bằng nhấn giữ) --- */
     .select-check {
       position: absolute; top: 8px; right: 8px; z-index: 6;
       width: 24px; height: 24px; border-radius: 50%;
@@ -303,9 +318,9 @@
     <div class="controls-bar">
       <input type="search" id="searchInput" placeholder="Tìm phim, kênh, diễn viên..." />
       <select id="sortSelect" title="Sắp xếp">
-        <option value="title">A → Z</option>
-        <option value="year">Năm mới nhất</option>
-        <option value="random">🎲 Ngẫu nhiên</option>
+        <option value="channel">Gom theo Kênh</option>
+        <option value="dur_desc">Thời lượng: Dài → Ngắn</option>
+        <option value="dur_asc">Thời lượng: Ngắn → Dài</option>
       </select>
       <button id="rescanBtn" title="Quét lại ổ cứng khi có phim mới">🔄</button>
       <button class="primary" id="pickDirBtn">📂 Mở kho</button>
@@ -466,7 +481,7 @@
     let actorAliasMap = {};  // { anyAliasLower: canonicalName }
     let activeChannel = 'ALL'; // 'ALL' | 'FAV' | channelName
     let searchQuery = '';
-    let sortMode = 'title';
+    let sortMode = 'channel';
 
     const VIDEO_EXTS = ['.mp4', '.webm', '.mkv', '.mov', '.avi', '.m4v'];
     const IMG_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
@@ -793,9 +808,10 @@
     }
 
     function setChannel(ch) { activeChannel = ch; renderChannelBar(); renderHome(); }
-    const BATCH_SIZE = 24;
+        const BATCH_SIZE = 24;
     let currentFilteredList = [];
     let renderedCount = 0;
+    let lastRenderedChannelGroup = null;
     let gridObserver = null;
 
     function renderHome() {
@@ -813,7 +829,7 @@
           item.className = 'cw-card';
           item.innerHTML = `
             <div class="thumb-wrap">
-              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" />
+              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
               <span class="duration-badge">${formatTime(vid.duration)}</span>
               <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
             </div>
@@ -853,12 +869,27 @@
           matchActorAlias;
       });
 
-      if (sortMode === 'title') list.sort((a, b) => a.title.localeCompare(b.title));
-      else if (sortMode === 'year') list.sort((a, b) => (b.year || '0').localeCompare(a.year || '0'));
-      else if (sortMode === 'random') list = [...list].sort(() => Math.random() - 0.5);
+      // Luôn ưu tiên video NEW (progress === 0) lên trước trong mọi chế độ sắp xếp
+      list.sort((a, b) => {
+        const aNew = a.progress === 0 ? 0 : 1;
+        const bNew = b.progress === 0 ? 0 : 1;
+        if (aNew !== bNew) return aNew - bNew;
+
+        if (sortMode === 'dur_desc') {
+          return (b.duration || 0) - (a.duration || 0);
+        }
+        if (sortMode === 'dur_asc') {
+          return (a.duration || 0) - (b.duration || 0);
+        }
+        // Mặc định: Gom theo Kênh A->Z, trong cùng Kênh xếp tên A->Z
+        const chCmp = a.channel.localeCompare(b.channel, undefined, { numeric: true });
+        if (chCmp !== 0) return chCmp;
+        return a.title.localeCompare(b.title, undefined, { numeric: true });
+      });
 
       currentFilteredList = list;
       renderedCount = 0;
+      lastRenderedChannelGroup = null;
 
       const grid = document.getElementById('videoGrid');
       grid.innerHTML = '';
@@ -878,8 +909,27 @@
       if (!nextSlice.length) return;
 
       const frag = document.createDocumentFragment();
+      const showGroupHeaders = (sortMode === 'channel' && activeChannel === 'ALL' && !searchQuery.trim());
 
       nextSlice.forEach(vid => {
+        // Chèn thanh tiêu đề Kênh khi đang ở chế độ Gom theo Kênh
+        if (showGroupHeaders) {
+          const groupKey = (vid.progress === 0 ? '🆕 MỚI - ' : '') + vid.channel;
+          if (groupKey !== lastRenderedChannelGroup) {
+            lastRenderedChannelGroup = groupKey;
+            const headerEl = document.createElement('div');
+            headerEl.className = 'channel-group-header';
+            const av = channelAvatars[vid.channel.toLowerCase()];
+            const avHtml = av
+              ? `<img class="yt-avatar" style="width:26px;height:26px;" src="${av}" alt="" draggable="false">`
+              : `<div class="yt-avatar" style="width:26px;height:26px;font-size:0.78rem;">${escapeHtml(vid.channel.charAt(0).toUpperCase())}</div>`;
+            const countInCh = currentFilteredList.filter(v => v.channel === vid.channel && (v.progress === 0) === (vid.progress === 0)).length;
+            headerEl.innerHTML = `${avHtml}<span>${escapeHtml(vid.channel)}</span><span class="channel-group-count">${countInCh}</span>`;
+            headerEl.onclick = () => setChannel(vid.channel);
+            frag.appendChild(headerEl);
+          }
+        }
+
         const card = document.createElement('div');
         card.className = 'card';
         card.dataset.file = vid.fileName;
@@ -917,7 +967,7 @@
           }).catch(() => {});
         }
 
-        // Cử chỉ nhấn giữ 450ms trên thẻ video để kích hoạt chế độ chọn nhiều
+        // Nhấn giữ 450ms (cả cảm ứng lẫn chuột) để bật chế độ chọn nhiều
         let holdSelectTimer = null;
         let justTriggeredHold = false;
 
@@ -941,7 +991,6 @@
         card.addEventListener('mouseleave', cancelHold);
         card.addEventListener('mouseup', cancelHold);
 
-        // Chạm toàn thẻ khi đang ở chế độ chọn nhiều
         card.onclick = (e) => {
           if (justTriggeredHold) {
             justTriggeredHold = false;
@@ -954,7 +1003,6 @@
           }
         };
 
-        // 1. Chạm vào ảnh bìa -> Bật / Tắt xem trước (khi không ở chế độ chọn)
         const thumbWrap = card.querySelector('.thumb-wrap');
         thumbWrap.onclick = (e) => {
           if (isSelectMode || justTriggeredHold) return;
@@ -966,7 +1014,6 @@
           }
         };
 
-        // 2. Chạm vào tên kênh -> Lọc kênh
         card.querySelector('.yt-channel').onclick = (e) => {
           if (isSelectMode || justTriggeredHold) return;
           e.stopPropagation();
@@ -974,7 +1021,6 @@
           setChannel(vid.channel);
         };
 
-        // 3. Chạm vào tiêu đề -> Mở trang xem phim
         card.querySelector('.yt-meta').onclick = () => {
           if (isSelectMode || justTriggeredHold) return;
           stopActivePreview();
@@ -1487,6 +1533,16 @@
       mainVideo.currentTime = target;
       showHud(`${delta > 0 ? '+' : ''}${delta}s (${formatTime(target)})`);
     }, { passive: false });
+        // 2. Nhấp đúp chuột trái (Double Click) -> Play / Pause (hoặc tắt khóa 2.0x nếu đang khóa)
+    videoStage.addEventListener('dblclick', (e) => {
+      if (isTouchLocked || e.target.closest('button') || e.target.closest('input')) return;
+      e.preventDefault();
+      if (is2xLocked) {
+        unlock2x();
+      } else {
+        playPauseBtn.click();
+      }
+    });
 
     // Touch Gestures: Vuốt ngang chạy frame theo ngón tay | Giữ 2x | Giữ + Kéo xuống khóa 2x
     let touchStartX = 0, touchStartY = 0, touchStartTime = 0;
@@ -1585,37 +1641,64 @@
     videoStage.addEventListener('contextmenu', (e) => e.preventDefault());
     videoStage.addEventListener('dragstart', (e) => e.preventDefault());
 
-    mainVideo.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !window.matchMedia('(pointer: fine)').matches) return;
+           // 3. Nhấn giữ chuột trái (Hold 350ms) -> Tua nhanh 2.0x | Click 1 lần -> Ẩn/Hiện thanh điều khiển
+    let ignoreMouseAfterTouch = 0;
+    videoStage.addEventListener('touchstart', () => { ignoreMouseAfterTouch = Date.now(); }, { passive: true });
+
+    videoStage.addEventListener('mousedown', (e) => {
+      // Bỏ qua sự kiện chuột giả lập do màn hình cảm ứng phát ra
+      if (Date.now() - ignoreMouseAfterTouch < 600) return;
+      if (e.button !== 0 || isTouchLocked || e.target.closest('button') || e.target.closest('input')) return;
+
       const startY = e.clientY;
-      let pcHold = false;
-      const pcTimer = setTimeout(() => {
-        pcHold = true;
-        mainVideo.playbackRate = 2.0;
-        showHud('⏩ 2.0x (Kéo xuống để khóa)');
+      let mouseHold2x = false;
+
+      const mouseTimer = setTimeout(() => {
+        if (!mainVideo.paused) {
+          mouseHold2x = true;
+          mainVideo.playbackRate = 2.0;
+          showHud('⏩ 2.0x\n(Kéo chuột xuống để khóa)');
+        }
       }, 350);
 
-      const onMove = (ev) => {
-        if (pcHold && ev.clientY - startY > 45 && !is2xLocked) {
+      const onMouseMove = (ev) => {
+        if (mouseHold2x && (ev.clientY - startY > 45) && !is2xLocked) {
           is2xLocked = true;
           lock2xBadge.style.display = 'block';
           showHud('🔒 Đã khóa tốc độ 2.0x');
         }
       };
-      const onUp = () => {
-        clearTimeout(pcTimer);
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
-        if (pcHold) {
-          if (!is2xLocked) { mainVideo.playbackRate = 1.0; seekHud.style.display = 'none'; }
+
+      const onMouseUp = (ev) => {
+        clearTimeout(mouseTimer);
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+
+        if (mouseHold2x) {
+          if (!is2xLocked) {
+            mainVideo.playbackRate = 1.0;
+            seekHud.style.display = 'none';
+          }
+          return;
+        }
+
+        // Click chuột 1 lần vào vùng trống màn hình video
+        if (ev.target.closest('button') || ev.target.closest('input')) return;
+        if (is2xLocked) {
+          unlock2x();
         } else {
-          playPauseBtn.click();
+          if (playerOverlay.classList.contains('hidden')) {
+            showOverlay();
+          } else {
+            clearTimeout(overlayTimer);
+            playerOverlay.classList.add('hidden');
+          }
         }
       };
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
-    });
 
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    });
     window.addEventListener('keydown', (e) => {
       if (!watchPage.classList.contains('open')) return;
       if (e.key === 'ArrowRight') { mainVideo.currentTime += 5; showHud('+5s'); }
@@ -1740,6 +1823,53 @@
     document.getElementById('batchFavBtn').onclick = () => applyBatchAction('FAV');
     document.getElementById('batchWatchedBtn').onclick = () => applyBatchAction('WATCHED');
     document.getElementById('batchUnwatchedBtn').onclick = () => applyBatchAction('UNWATCHED');
+        // --- Hỗ trợ dùng chuột cuộn ngang (Lăn chuột + Kéo chuột trái) cho Thanh Kênh & Tiếp tục xem ---
+    function enableMouseHorizontalScroll(el) {
+      if (!el) return;
+
+      // 1. Lăn con lăn chuột (Wheel) -> Tự động cuộn sang trái/phải
+      el.addEventListener('wheel', (e) => {
+        if (e.deltaY !== 0) {
+          e.preventDefault();
+          el.scrollLeft += e.deltaY * 1.5;
+        }
+      }, { passive: false });
+
+      // 2. Nhấn giữ chuột trái và kéo ngang (Drag-to-scroll)
+      let isDown = false, startX = 0, scrollStart = 0, hasDragged = false;
+
+      el.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        isDown = true;
+        hasDragged = false;
+        startX = e.pageX - el.offsetLeft;
+        scrollStart = el.scrollLeft;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        const x = e.pageX - el.offsetLeft;
+        const walk = x - startX;
+        if (Math.abs(walk) > 6) hasDragged = true;
+        if (hasDragged) el.scrollLeft = scrollStart - walk;
+      });
+
+      window.addEventListener('mouseup', () => {
+        isDown = false;
+      });
+
+      // Chặn sự kiện click mở nhầm phim/kênh nếu người dùng vừa kéo chuột để cuộn
+      el.addEventListener('click', (e) => {
+        if (hasDragged) {
+          e.stopPropagation();
+          e.preventDefault();
+          hasDragged = false;
+        }
+      }, true);
+    }
+
+    enableMouseHorizontalScroll(document.getElementById('channelBar'));
+    enableMouseHorizontalScroll(document.getElementById('cwRow'));
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
     initDB().then(restoreLastDirectory);
   </script>
