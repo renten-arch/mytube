@@ -271,6 +271,26 @@
     .ep-info { width: 100%; min-width: 0; }
     .ep-name { font-size: 0.92rem; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ep-sub { font-size: 0.78rem; color: var(--subtext); margin-top: 3px; }
+        /* --- Chế độ chọn nhiều (Kích hoạt bằng nhấn giữ) --- */
+    .select-check {
+      position: absolute; top: 8px; right: 8px; z-index: 6;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(0, 0, 0, 0.65); border: 2px solid #fff;
+      display: none; align-items: center; justify-content: center;
+      color: #fff; font-size: 0.85rem; font-weight: 800; pointer-events: none;
+    }
+    body.select-mode .select-check { display: flex; }
+    .card.selected .select-check { background: var(--accent); border-color: var(--accent); }
+    .card.selected .thumb-wrap { outline: 2.5px solid var(--accent); outline-offset: -2px; }
+
+    .batch-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 90;
+      background: rgba(24, 24, 24, 0.98); backdrop-filter: blur(10px);
+      border-top: 1px solid #333; padding: 10px 14px;
+      display: none; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .batch-bar.open { display: flex; }
+    body.select-mode { padding-bottom: 85px; }
   </style>
 </head>
 <body>
@@ -304,9 +324,19 @@
     <p>Chọn thư mục gốc chứa video, <b>data.csv</b> (tùy chọn) và <b>actors.csv</b> (tùy chọn).</p>
     <button class="primary" id="emptyPickBtn">📂 Chọn thư mục phim</button>
   </div>
-
   <main class="grid" id="videoGrid"></main>
-
+  <div class="batch-bar" id="batchBar">
+    <div style="display:flex; gap:8px; align-items:center;">
+      <button id="selectAllBtn">Chọn tất cả</button>
+      <span id="selectedCountText" style="font-size:0.85rem; font-weight:600; color:#ccc;">Đã chọn: 0</span>
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button id="batchFavBtn" title="Thêm vào Yêu thích">❤️ Thích</button>
+      <button id="batchWatchedBtn" title="Đánh dấu đã xem (ẩn NEW)">✅ Đã xem</button>
+      <button id="batchUnwatchedBtn" title="Đánh dấu chưa xem (hiện NEW)">🆕 Chưa xem</button>
+      <button class="primary" id="exitSelectBtn">✕ Xong</button>
+    </div>
+  </div>
     <!-- Watch Page (YouTube Responsive 2-Column Layout) -->
   <div id="watchPage">
     <div class="watch-main-col">
@@ -852,6 +882,9 @@
       nextSlice.forEach(vid => {
         const card = document.createElement('div');
         card.className = 'card';
+        card.dataset.file = vid.fileName;
+        if (selectedFiles.has(vid.fileName)) card.classList.add('selected');
+
         const pct = vid.duration > 0 ? Math.min(100, (vid.progress / vid.duration) * 100) : 0;
         const isNew = vid.progress === 0;
         const av = channelAvatars[vid.channel.toLowerCase()];
@@ -862,6 +895,7 @@
         card.innerHTML = `
           <div class="thumb-wrap">
             <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+            <div class="select-check">✓</div>
             ${isNew ? `<span class="new-badge">NEW</span>` : ''}
             <span class="duration-badge">${formatTime(vid.duration)}</span>
             <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
@@ -883,11 +917,47 @@
           }).catch(() => {});
         }
 
-        // 1. Chạm vào ảnh bìa -> Bật / Tắt xem trước ngay tại chỗ
+        // Cử chỉ nhấn giữ 450ms trên thẻ video để kích hoạt chế độ chọn nhiều
+        let holdSelectTimer = null;
+        let justTriggeredHold = false;
+
+        const startHold = () => {
+          if (isSelectMode) return;
+          holdSelectTimer = setTimeout(() => {
+            justTriggeredHold = true;
+            if (navigator.vibrate) navigator.vibrate(30);
+            setSelectMode(true);
+            toggleSelectVideo(vid.fileName, card);
+          }, 450);
+        };
+        const cancelHold = () => clearTimeout(holdSelectTimer);
+
+        card.addEventListener('contextmenu', (e) => e.preventDefault());
+        card.addEventListener('dragstart', (e) => e.preventDefault());
+        card.addEventListener('touchstart', startHold, { passive: true });
+        card.addEventListener('touchmove', cancelHold, { passive: true });
+        card.addEventListener('touchend', cancelHold);
+        card.addEventListener('mousedown', (e) => { if (e.button === 0) startHold(); });
+        card.addEventListener('mouseleave', cancelHold);
+        card.addEventListener('mouseup', cancelHold);
+
+        // Chạm toàn thẻ khi đang ở chế độ chọn nhiều
+        card.onclick = (e) => {
+          if (justTriggeredHold) {
+            justTriggeredHold = false;
+            e.stopPropagation();
+            return;
+          }
+          if (isSelectMode) {
+            e.stopPropagation();
+            toggleSelectVideo(vid.fileName, card);
+          }
+        };
+
+        // 1. Chạm vào ảnh bìa -> Bật / Tắt xem trước (khi không ở chế độ chọn)
         const thumbWrap = card.querySelector('.thumb-wrap');
-        thumbWrap.addEventListener('contextmenu', (e) => e.preventDefault());
-        thumbWrap.addEventListener('dragstart', (e) => e.preventDefault());
         thumbWrap.onclick = (e) => {
+          if (isSelectMode || justTriggeredHold) return;
           e.stopPropagation();
           if (activePreviewThumb === thumbWrap) {
             stopActivePreview();
@@ -898,13 +968,15 @@
 
         // 2. Chạm vào tên kênh -> Lọc kênh
         card.querySelector('.yt-channel').onclick = (e) => {
+          if (isSelectMode || justTriggeredHold) return;
           e.stopPropagation();
           stopActivePreview();
           setChannel(vid.channel);
         };
 
-        // 3. Chạm vào tiêu đề / vùng thông tin dưới ảnh -> Mở trang xem phim
+        // 3. Chạm vào tiêu đề -> Mở trang xem phim
         card.querySelector('.yt-meta').onclick = () => {
+          if (isSelectMode || justTriggeredHold) return;
           stopActivePreview();
           openWatchPage(vid);
         };
@@ -930,7 +1002,6 @@
         gridObserver.observe(sentinel);
       }
     }
-
     const previewVideo = document.createElement('video');
     previewVideo.muted = true; previewVideo.playsInline = true; previewVideo.preload = 'metadata';
     previewVideo.setAttribute('draggable', 'false');
@@ -1604,7 +1675,71 @@
     };
     document.getElementById('searchInput').oninput = (e) => { searchQuery = e.target.value; renderHome(); };
     document.getElementById('sortSelect').onchange = (e) => { sortMode = e.target.value; renderHome(); };
+    // --- Logic Chế độ Chọn nhiều (Long-Hold Batch Actions) ---
+    let isSelectMode = false;
+    const selectedFiles = new Set();
 
+    function updateBatchUI() {
+      document.getElementById('selectedCountText').textContent = `Đã chọn: ${selectedFiles.size}`;
+      const allSelected = currentFilteredList.length > 0 && selectedFiles.size === currentFilteredList.length;
+      document.getElementById('selectAllBtn').textContent = allSelected ? 'Bỏ chọn hết' : `Chọn tất cả (${currentFilteredList.length})`;
+    }
+
+    function toggleSelectVideo(fileName, cardEl) {
+      if (selectedFiles.has(fileName)) {
+        selectedFiles.delete(fileName);
+        if (cardEl) cardEl.classList.remove('selected');
+      } else {
+        selectedFiles.add(fileName);
+        if (cardEl) cardEl.classList.add('selected');
+      }
+      updateBatchUI();
+    }
+
+    function setSelectMode(active) {
+      isSelectMode = active;
+      selectedFiles.clear();
+      document.body.classList.toggle('select-mode', active);
+      document.getElementById('batchBar').classList.toggle('open', active);
+      if (active) stopActivePreview();
+      document.querySelectorAll('.card.selected').forEach(el => el.classList.remove('selected'));
+      updateBatchUI();
+    }
+
+    document.getElementById('exitSelectBtn').onclick = () => setSelectMode(false);
+
+    document.getElementById('selectAllBtn').onclick = () => {
+      const allSelected = currentFilteredList.length > 0 && selectedFiles.size === currentFilteredList.length;
+      selectedFiles.clear();
+      if (!allSelected) {
+        currentFilteredList.forEach(v => selectedFiles.add(v.fileName));
+      }
+      document.querySelectorAll('#videoGrid .card').forEach(card => {
+        card.classList.toggle('selected', selectedFiles.has(card.dataset.file));
+      });
+      updateBatchUI();
+    };
+
+    async function applyBatchAction(actionType) {
+      if (!selectedFiles.size) return;
+      for (const vid of allVideos) {
+        if (!selectedFiles.has(vid.fileName)) continue;
+        if (actionType === 'FAV') {
+          vid.liked = true;
+        } else if (actionType === 'WATCHED') {
+          if (vid.progress === 0) vid.progress = vid.duration > 0 ? vid.duration : 1;
+        } else if (actionType === 'UNWATCHED') {
+          vid.progress = 0;
+        }
+        await saveVideoState(vid);
+      }
+      setSelectMode(false);
+      renderHome();
+    }
+
+    document.getElementById('batchFavBtn').onclick = () => applyBatchAction('FAV');
+    document.getElementById('batchWatchedBtn').onclick = () => applyBatchAction('WATCHED');
+    document.getElementById('batchUnwatchedBtn').onclick = () => applyBatchAction('UNWATCHED');
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
     initDB().then(restoreLastDirectory);
   </script>
