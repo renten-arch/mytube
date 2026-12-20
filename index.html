@@ -321,7 +321,7 @@
         /* --- Dải ngang Video Mới (Hiển thị 4 thẻ vừa khít màn hình ngang, trượt để xem thêm) --- */
     .new-row {
       display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px;
-      scrollbar-width: none; scroll-snap-type: x mandatory;
+      scrollbar-width: none;
     }
     .new-row::-webkit-scrollbar { display: none; }
        .new-card {
@@ -429,14 +429,17 @@
           </div>
           <div class="player-bottom">
             <input type="range" id="seekSlider" min="0" max="100" value="0" step="0.1" />
-            <div class="player-controls">
+                        <div class="player-controls">
               <div style="display:flex; gap:8px; align-items:center;">
                 <button id="playPauseBtn">⏸</button>
                 <button id="muteBtn" title="Bật/Tắt tiếng">🔇</button>
                 <button id="nextEpBtn" style="display:none;">⏭ Tiếp</button>
                 <span class="time-text" id="timeDisplay">00:00 / 00:00</span>
               </div>
-              <button id="fsBtn">⛶ Toàn màn hình</button>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <button id="speedBtn" title="Tốc độ phát (Chạm hoặc lăn chuột)">1.0x</button>
+                <button id="fsBtn">⛶ Toàn màn hình</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1225,8 +1228,67 @@
     mainVideo.muted = isUserMuted;
     muteBtn.textContent = isUserMuted ? '🔇' : '🔊';
 
+    function applyMuteState(muted, reasonText = '') {
+      isUserMuted = muted;
+      mainVideo.muted = muted;
+      muteBtn.textContent = muted ? '🔇' : '🔊';
+      if (reasonText) showHud(reasonText);
+    }
+
     muteBtn.onclick = (e) => {
       e.stopPropagation();
+      const nextMuted = !isUserMuted;
+      localStorage.setItem('mytube_muted', nextMuted);
+      applyMuteState(nextMuted, nextMuted ? '🔇 Đã tắt tiếng (Phát nền)' : '🔊 Đã bật tiếng');
+      showOverlay();
+    };
+
+    // --- Tự động bật tiếng khi kết nối tai nghe (Bluetooth / USB-C) ---
+        let wasHeadphoneConnected = false;
+    let lastDeviceChangeTime = 0;
+
+    async function checkHeadphoneAndAutoUnmute() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const audioOutputs = devices.filter(d => d.kind === 'audiooutput');
+
+        // Nhận diện theo tên thiết bị HOẶC số lượng cổng âm thanh đầu ra (> 1 nghĩa là có thêm tai nghe ngoài loa máy)
+        const hasHeadphone = audioOutputs.length > 1 || audioOutputs.some(d => {
+          const label = (d.label || '').toLowerCase();
+          return /headphone|headset|bluetooth|earbud|airpods|buds|usb|dac|dongle/.test(label);
+        });
+
+        if (hasHeadphone && !wasHeadphoneConnected) {
+          wasHeadphoneConnected = true;
+          if (!document.hidden && isUserMuted) {
+            applyMuteState(false, '🎧 Đã kết nối tai nghe — Tự bật tiếng');
+          }
+        } else if (!hasHeadphone && wasHeadphoneConnected) {
+          wasHeadphoneConnected = false;
+          if (!isUserMuted) {
+            applyMuteState(true, '🔇 Đã tháo tai nghe — Tự tắt tiếng');
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        lastDeviceChangeTime = Date.now();
+        checkHeadphoneAndAutoUnmute();
+      });
+    }
+
+    // Dự phòng an toàn trên Android: Khi rút tai nghe, Android tự động Pause video -> Lập tức tắt tiếng và phát tiếp không tiếng
+    mainVideo.addEventListener('pause', () => {
+      if (Date.now() - lastDeviceChangeTime < 1500 && !isUserMuted) {
+        applyMuteState(true, '🔇 Đã ngắt tai nghe — Tự tắt tiếng');
+        mainVideo.play().catch(() => {});
+      }
+    });
+
+    checkHeadphoneAndAutoUnmute();
       isUserMuted = !isUserMuted;
       mainVideo.muted = isUserMuted;
       muteBtn.textContent = isUserMuted ? '🔇' : '🔊';
@@ -1604,15 +1666,57 @@
     unlockTouchBtn.onclick = (e) => { e.stopPropagation(); setTouchLock(false); showOverlay(); };
 
     // Lock 2.0x Speed Logic
-    let is2xLocked = false;
+        // --- Multi-Speed Logic (1.0x -> 4.0x | Hold + Drag X to adjust | Drag Down to Lock) ---
+    const SPEED_STEPS = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0];
+    let isSpeedLocked = false;
+    let currentHoldSpeed = 2.0;
+    const speedBtn = document.getElementById('speedBtn');
     const lock2xBadge = document.getElementById('lock2xBadge');
-    function unlock2x(silent = false) {
-      is2xLocked = false;
-      mainVideo.playbackRate = 1.0;
-      lock2xBadge.style.display = 'none';
-      if (!silent) showHud('1.0x');
+
+    function setPlaybackSpeed(rate, locked = false, hudPrefix = '') {
+      mainVideo.playbackRate = rate;
+      speedBtn.textContent = rate.toFixed(rate % 1 === 0 ? 1 : 2).replace(/\.00$/, '.0') + 'x';
+      isSpeedLocked = locked && rate !== 1.0;
+
+      if (isSpeedLocked) {
+        lock2xBadge.textContent = `⏩ ${speedBtn.textContent}`;
+        lock2xBadge.style.display = 'block';
+        speedBtn.classList.add('primary');
+      } else {
+        lock2xBadge.style.display = 'none';
+        speedBtn.classList.remove('primary');
+      }
+
+      if (hudPrefix) {
+        showHud(`${hudPrefix} ${speedBtn.textContent}`);
+      }
     }
-    lock2xBadge.onclick = (e) => { e.stopPropagation(); unlock2x(); };
+
+    function unlockSpeed(silent = false) {
+      setPlaybackSpeed(1.0, false, silent ? '' : '▶ Tốc độ');
+    }
+
+    // Nút tốc độ trên thanh điều khiển: Chạm để xoay vòng tốc độ & khóa luôn mức đó
+    speedBtn.onclick = (e) => {
+      e.stopPropagation();
+      const curIdx = SPEED_STEPS.findIndex(s => Math.abs(s - mainVideo.playbackRate) < 0.05);
+      const nextRate = SPEED_STEPS[(curIdx + 1) % SPEED_STEPS.length];
+      setPlaybackSpeed(nextRate, nextRate !== 1.0, nextRate === 1.0 ? '▶' : '🔒');
+      showOverlay();
+    };
+
+    // Lăn con lăn chuột trực tiếp trên nút tốc độ để tăng/giảm từng nấc
+    speedBtn.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const curIdx = Math.max(0, SPEED_STEPS.findIndex(s => Math.abs(s - mainVideo.playbackRate) < 0.05));
+      const nextIdx = e.deltaY < 0
+        ? Math.min(SPEED_STEPS.length - 1, curIdx + 1)
+        : Math.max(0, curIdx - 1);
+      const nextRate = SPEED_STEPS[nextIdx];
+      setPlaybackSpeed(nextRate, nextRate !== 1.0, nextRate === 1.0 ? '▶' : '🔒');
+      showOverlay();
+    }, { passive: false });
 
     function showHud(text) {
       seekHud.textContent = text; seekHud.style.display = 'block';
@@ -1625,12 +1729,52 @@
       overlayTimer = setTimeout(() => { if (!mainVideo.paused) playerOverlay.classList.add('hidden'); }, 3000);
     }
 
-    videoStage.addEventListener('wheel', (e) => {
+        // 1. Lăn con lăn chuột (Wheel) -> Bắt chuẩn mọi loại chuột Bluetooth/USB trên Android
+    let wheelAccumDelta = 0;
+    let wheelBaseTime = 0;
+    let wheelCommitTimer = null;
+    let lastWheelSeek = 0;
+
+    window.addEventListener('wheel', (e) => {
+      // Chỉ kích hoạt khi đang mở trang xem phim và không bị khóa chạm
+      if (!watchPage.classList.contains('open') || isTouchLocked) return;
+
+      // Nếu trỏ chuột đang nằm ở cột danh sách tập / gợi ý bên phải thì cho phép cuộn danh sách bình thường
+      if (e.target.closest('.watch-side-col')) return;
+
       e.preventDefault();
-      const delta = e.deltaY < 0 ? 5 : -5;
-      const target = Math.max(0, Math.min(mainVideo.duration || 0, mainVideo.currentTime + delta));
-      mainVideo.currentTime = target;
-      showHud(`${delta > 0 ? '+' : ''}${delta}s (${formatTime(target)})`);
+
+      // Lấy hướng lăn chuẩn xác từ mọi chuẩn trình duyệt / Android
+      const rawDelta = e.deltaY !== 0 ? e.deltaY : (e.deltaX !== 0 ? e.deltaX : -(e.wheelDelta || 0));
+      if (rawDelta === 0) return;
+
+      if (!wheelCommitTimer) {
+        wheelBaseTime = mainVideo.currentTime;
+        wheelAccumDelta = 0;
+        isScrubbing = true;
+      }
+
+      // Lăn lên (rawDelta < 0) = tiến +5s | Lăn xuống (rawDelta > 0) = lùi -5s
+      const step = rawDelta < 0 ? 5 : -5;
+      wheelAccumDelta += step;
+
+      const targetTime = Math.max(0, Math.min(mainVideo.duration || 0, wheelBaseTime + wheelAccumDelta));
+      seekSlider.value = targetTime;
+      timeDisplay.textContent = `${formatTime(targetTime)} / ${formatTime(mainVideo.duration)}`;
+      showHud(`${wheelAccumDelta >= 0 ? '+' : ''}${wheelAccumDelta}s\n${formatTime(targetTime)}`);
+
+      if (Date.now() - lastWheelSeek > 110) {
+        lastWheelSeek = Date.now();
+        mainVideo.currentTime = targetTime;
+      }
+
+      clearTimeout(wheelCommitTimer);
+      wheelCommitTimer = setTimeout(() => {
+        mainVideo.currentTime = targetTime;
+        isScrubbing = false;
+        wheelCommitTimer = null;
+        wheelAccumDelta = 0;
+      }, 220);
     }, { passive: false });
         // 2. Nhấp đúp chuột trái (Double Click) -> Play / Pause (hoặc tắt khóa 2.0x nếu đang khóa)
     videoStage.addEventListener('dblclick', (e) => {
@@ -1643,11 +1787,13 @@
       }
     });
 
-    // Touch Gestures: Vuốt ngang chạy frame theo ngón tay | Giữ 2x | Giữ + Kéo xuống khóa 2x
-    let touchStartX = 0, touchStartY = 0, touchStartTime = 0;
+       // --- Touch Gestures: Vuốt ngang = Seek | Giữ = 2.0x -> Trượt ngang đổi nấc (1.25x-4.0x) -> Vuốt xuống khóa ---
+    let touchStartX = 0, touchStartY = 0, touchStartTime = 0, holdStartX = 0;
     let gestureMode = 'NONE', swipeTargetTime = 0, lastTapTime = 0, holdTimer = null, lastSwipeSeek = 0;
+    let ignoreMouseAfterTouch = 0;
 
     videoStage.addEventListener('touchstart', (e) => {
+      ignoreMouseAfterTouch = Date.now();
       if (isTouchLocked || e.target.closest('button') || e.target.closest('input')) return;
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
@@ -1657,23 +1803,41 @@
       clearTimeout(holdTimer);
       holdTimer = setTimeout(() => {
         if (gestureMode === 'NONE' && !mainVideo.paused) {
-          gestureMode = 'SPEED2X';
-          mainVideo.playbackRate = 2.0;
-          showHud('⏩ 2.0x\n(Vuốt xuống để khóa)');
+          gestureMode = 'SPEED_NX';
+          holdStartX = touchStartX;
+          currentHoldSpeed = 2.0;
+          mainVideo.playbackRate = currentHoldSpeed;
+          showHud('⏩ 2.0x\n(Kéo ngang đổi tốc độ • Vuốt xuống khóa)');
         }
       }, 350);
     }, { passive: true });
 
     videoStage.addEventListener('touchmove', (e) => {
       if (isTouchLocked || e.target.closest('button') || e.target.closest('input')) return;
-      const dx = e.touches[0].clientX - touchStartX;
-      const dy = e.touches[0].clientY - touchStartY;
+      const curX = e.touches[0].clientX;
+      const curY = e.touches[0].clientY;
+      const dx = curX - touchStartX;
+      const dy = curY - touchStartY;
 
-      if (gestureMode === 'SPEED2X') {
-        if (dy > 45 && !is2xLocked) {
-          is2xLocked = true;
-          lock2xBadge.style.display = 'block';
-          showHud('🔒 Đã khóa tốc độ 2.0x');
+      if (gestureMode === 'SPEED_NX') {
+        // Kéo ngang để chuyển nấc tốc độ từ 1.25x đến 4.0x (mỗi 38px đổi 1 nấc)
+        const holdDx = curX - holdStartX;
+        const stepShift = Math.round(holdDx / 38);
+        const baseIdx = 3; // Vị trí mặc định 2.0x trong mảng [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0]
+        const targetIdx = Math.max(1, Math.min(SPEED_STEPS.length - 1, baseIdx + stepShift));
+        const newRate = SPEED_STEPS[targetIdx];
+
+        if (newRate !== currentHoldSpeed) {
+          currentHoldSpeed = newRate;
+          mainVideo.playbackRate = currentHoldSpeed;
+          if (navigator.vibrate) navigator.vibrate(15);
+        }
+
+        // Vuốt xuống > 45px để khóa tốc độ hiện tại
+        if (dy > 45 && !isSpeedLocked) {
+          setPlaybackSpeed(currentHoldSpeed, true, '🔒 Đã khóa');
+        } else if (!isSpeedLocked) {
+          showHud(`⏩ ${currentHoldSpeed.toFixed(currentHoldSpeed % 1 === 0 ? 1 : 2)}x\n(◀ Kéo ngang đổi • Vuốt xuống khóa ▼)`);
         }
         return;
       }
@@ -1689,7 +1853,6 @@
         swipeTargetTime = Math.max(0, Math.min(mainVideo.duration || 0, touchStartTime + offsetSec));
         seekSlider.value = swipeTargetTime;
         showHud(`${offsetSec >= 0 ? '+' : ''}${Math.round(offsetSec)}s\n${formatTime(swipeTargetTime)}`);
-        // Cập nhật hình ảnh (frame) trực tiếp mỗi 110ms trong lúc đang kéo tay
         if (Date.now() - lastSwipeSeek > 110) {
           lastSwipeSeek = Date.now();
           mainVideo.currentTime = swipeTargetTime;
@@ -1705,9 +1868,9 @@
       if (e.target.closest('button') || e.target.closest('input')) return;
       clearTimeout(holdTimer);
 
-      if (gestureMode === 'SPEED2X') {
-        if (!is2xLocked) {
-          mainVideo.playbackRate = 1.0;
+      if (gestureMode === 'SPEED_NX') {
+        if (!isSpeedLocked) {
+          unlockSpeed(true);
           seekHud.style.display = 'none';
         }
         gestureMode = 'NONE';
@@ -1729,8 +1892,8 @@
         lastTapTime = 0;
       } else {
         lastTapTime = now;
-        if (is2xLocked) {
-          unlock2x();
+        if (isSpeedLocked) {
+          unlockSpeed();
         } else {
           playerOverlay.classList.contains('hidden') ? showOverlay() : playerOverlay.classList.add('hidden');
         }
@@ -1740,31 +1903,40 @@
     videoStage.addEventListener('contextmenu', (e) => e.preventDefault());
     videoStage.addEventListener('dragstart', (e) => e.preventDefault());
 
-           // 3. Nhấn giữ chuột trái (Hold 350ms) -> Tua nhanh 2.0x | Click 1 lần -> Ẩn/Hiện thanh điều khiển
-    let ignoreMouseAfterTouch = 0;
-    videoStage.addEventListener('touchstart', () => { ignoreMouseAfterTouch = Date.now(); }, { passive: true });
-
+    // --- Mouse Hold + Drag X to adjust nx + Drag Down to Lock ---
     videoStage.addEventListener('mousedown', (e) => {
-      // Bỏ qua sự kiện chuột giả lập do màn hình cảm ứng phát ra
       if (Date.now() - ignoreMouseAfterTouch < 600) return;
       if (e.button !== 0 || isTouchLocked || e.target.closest('button') || e.target.closest('input')) return;
 
+      const startX = e.clientX;
       const startY = e.clientY;
-      let mouseHold2x = false;
+      let mouseHoldNx = false;
 
       const mouseTimer = setTimeout(() => {
         if (!mainVideo.paused) {
-          mouseHold2x = true;
-          mainVideo.playbackRate = 2.0;
-          showHud('⏩ 2.0x\n(Kéo chuột xuống để khóa)');
+          mouseHoldNx = true;
+          currentHoldSpeed = 2.0;
+          mainVideo.playbackRate = currentHoldSpeed;
+          showHud('⏩ 2.0x\n(Kéo ngang đổi tốc độ • Kéo xuống khóa)');
         }
       }, 350);
 
       const onMouseMove = (ev) => {
-        if (mouseHold2x && (ev.clientY - startY > 45) && !is2xLocked) {
-          is2xLocked = true;
-          lock2xBadge.style.display = 'block';
-          showHud('🔒 Đã khóa tốc độ 2.0x');
+        if (!mouseHoldNx) return;
+        const holdDx = ev.clientX - startX;
+        const stepShift = Math.round(holdDx / 38);
+        const targetIdx = Math.max(1, Math.min(SPEED_STEPS.length - 1, 3 + stepShift));
+        const newRate = SPEED_STEPS[targetIdx];
+
+        if (newRate !== currentHoldSpeed) {
+          currentHoldSpeed = newRate;
+          mainVideo.playbackRate = currentHoldSpeed;
+        }
+
+        if ((ev.clientY - startY > 45) && !isSpeedLocked) {
+          setPlaybackSpeed(currentHoldSpeed, true, '🔒 Đã khóa');
+        } else if (!isSpeedLocked) {
+          showHud(`⏩ ${currentHoldSpeed.toFixed(currentHoldSpeed % 1 === 0 ? 1 : 2)}x\n(◀ Kéo ngang đổi • Kéo xuống khóa ▼)`);
         }
       };
 
@@ -1773,18 +1945,17 @@
         window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('mouseup', onMouseUp);
 
-        if (mouseHold2x) {
-          if (!is2xLocked) {
-            mainVideo.playbackRate = 1.0;
+        if (mouseHoldNx) {
+          if (!isSpeedLocked) {
+            unlockSpeed(true);
             seekHud.style.display = 'none';
           }
           return;
         }
 
-        // Click chuột 1 lần vào vùng trống màn hình video
         if (ev.target.closest('button') || ev.target.closest('input')) return;
-        if (is2xLocked) {
-          unlock2x();
+        if (isSpeedLocked) {
+          unlockSpeed();
         } else {
           if (playerOverlay.classList.contains('hidden')) {
             showOverlay();
@@ -1797,13 +1968,6 @@
 
       window.addEventListener('mousemove', onMouseMove);
       window.addEventListener('mouseup', onMouseUp);
-    });
-    window.addEventListener('keydown', (e) => {
-      if (!watchPage.classList.contains('open')) return;
-      if (e.key === 'ArrowRight') { mainVideo.currentTime += 5; showHud('+5s'); }
-      if (e.key === 'ArrowLeft') { mainVideo.currentTime -= 5; showHud('-5s'); }
-      if (e.key === ' ') { e.preventDefault(); playPauseBtn.click(); }
-      if (e.key === 'Escape') closeWatchPage();
     });
 
     // --- Helpers & Init ---
