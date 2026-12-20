@@ -1288,22 +1288,14 @@
       }
     });
 
-    checkHeadphoneAndAutoUnmute();
-      isUserMuted = !isUserMuted;
-      mainVideo.muted = isUserMuted;
-      muteBtn.textContent = isUserMuted ? '🔇' : '🔊';
-      localStorage.setItem('mytube_muted', isUserMuted);
-      showHud(isUserMuted ? '🔇 Đã tắt tiếng (Phát nền)' : '🔊 Đã bật tiếng');
-      showOverlay();
-    };
-
+      checkHeadphoneAndAutoUnmute();
     let currentVid = null, currentUrl = null, seriesList = [], lastSaveTime = 0, overlayTimer = null, hudTimer = null;
     let resumeFileName = null;
 
     async function openWatchPage(vid) {
       isWatchingNow = true;
       currentVid = vid;
-      unlock2x(true);
+      unlockSpeed(true);
       setTouchLock(false);
       errorBox.style.display = 'none';
       document.getElementById('descBox').classList.remove('expanded');
@@ -1541,7 +1533,7 @@
         if (mainVideo.currentTime > 1) currentVid.progress = mainVideo.currentTime;
         saveVideoState(currentVid);
       }
-      unlock2x(true);
+      unlockSpeed(true);
       setTouchLock(false);
       mainVideo.pause();
       mainVideo.removeAttribute('src');
@@ -1777,16 +1769,16 @@
       }, 220);
     }, { passive: false });
         // 2. Nhấp đúp chuột trái (Double Click) -> Play / Pause (hoặc tắt khóa 2.0x nếu đang khóa)
+       // 2. Nhấp đúp chuột trái (Double Click) -> Play / Pause (hoặc tắt khóa tốc độ nếu đang khóa)
     videoStage.addEventListener('dblclick', (e) => {
       if (isTouchLocked || e.target.closest('button') || e.target.closest('input')) return;
       e.preventDefault();
-      if (is2xLocked) {
-        unlock2x();
+      if (isSpeedLocked) {
+        unlockSpeed();
       } else {
         playPauseBtn.click();
       }
     });
-
        // --- Touch Gestures: Vuốt ngang = Seek | Giữ = 2.0x -> Trượt ngang đổi nấc (1.25x-4.0x) -> Vuốt xuống khóa ---
     let touchStartX = 0, touchStartY = 0, touchStartTime = 0, holdStartX = 0;
     let gestureMode = 'NONE', swipeTargetTime = 0, lastTapTime = 0, holdTimer = null, lastSwipeSeek = 0;
