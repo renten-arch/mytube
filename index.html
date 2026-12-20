@@ -76,13 +76,21 @@
         padding: 14px 16px;
       }
     }
-    .card { display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+    .card, .cw-card, .ep-item {
+      display: flex; flex-direction: column; gap: 8px; cursor: pointer;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none;
+    }
     .thumb-wrap {
       position: relative; width: 100%; aspect-ratio: 16 / 9;
       background: #1a1a1a; border-radius: 10px; overflow: hidden;
+      -webkit-touch-callout: none; -webkit-user-drag: none;
     }
-    .thumb-wrap img, .thumb-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .thumb-wrap video, .thumb-wrap img.preview-webp { position: absolute; inset: 0; z-index: 2; }
+    .thumb-wrap img, .thumb-wrap video {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+      pointer-events: none; user-select: none; -webkit-user-select: none;
+      -webkit-user-drag: none; -webkit-touch-callout: none;
+    }
+    .thumb-wrap video, .thumb-wrap img.preview-webp { position: absolute; inset: 0; z-index: 2; }
     .duration-badge {
       position: absolute; bottom: 6px; right: 6px; z-index: 3;
       background: rgba(0,0,0,0.85); color: #fff; font-size: 0.72rem;
@@ -179,7 +187,10 @@
       position: fixed !important; inset: 0; z-index: 200;
       max-height: 100vh !important; height: 100vh !important; aspect-ratio: auto; border-radius: 0 !important;
     }
-    #mainVideo { width: 100%; height: 100%; object-fit: contain; }
+        #mainVideo {
+      width: 100%; height: 100%; object-fit: contain;
+      pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none;
+    }
 
     .player-overlay {
       position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -202,9 +213,11 @@
       pointer-events: none; display: none; text-align: center; white-space: pre-line; z-index: 25;
     }
     .floating-pill {
-      position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
-      background: rgba(255, 0, 0, 0.88); color: #fff; z-index: 30;
-      display: none; padding: 6px 14px; border-radius: 20px; font-size: 0.82rem;
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.45); color: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.22); backdrop-filter: blur(4px);
+      z-index: 30; display: none; padding: 4px 12px; border-radius: 14px;
+      font-size: 0.78rem; font-weight: 600; pointer-events: none;
     }
     #unlockTouchBtn {
       position: absolute; top: 14px; left: 14px; z-index: 35;
@@ -294,9 +307,9 @@
   <div id="watchPage">
     <div class="watch-main-col">
       <div class="video-stage" id="videoStage">
-        <video id="mainVideo" playsinline preload="metadata"></video>
+        <video id="mainVideo" playsinline preload="auto" draggable="false"></video>
         <div class="seek-hud" id="seekHud"></div>
-        <button class="floating-pill" id="lock2xBadge">🔒 2.0x (Chạm để tắt)</button>
+        <div class="floating-pill" id="lock2xBadge">⏩ 2.0x</div>
         <button id="unlockTouchBtn">🔓 Mở khóa cảm ứng</button>
 
         <div id="errorBox">
@@ -779,6 +792,8 @@ const dbGetAll = (store) => new Promise((res) => {
       appendNextBatch();
     }
 
+    let activePreviewThumb = null;
+
     function appendNextBatch() {
       const grid = document.getElementById('videoGrid');
       const oldSentinel = document.getElementById('scrollSentinel');
@@ -796,12 +811,12 @@ const dbGetAll = (store) => new Promise((res) => {
         const isNew = vid.progress === 0;
         const av = channelAvatars[vid.channel.toLowerCase()];
         const avatarHtml = av
-          ? `<img class="yt-avatar" src="${av}" alt="">`
+          ? `<img class="yt-avatar" src="${av}" alt="" draggable="false">`
           : `<div class="yt-avatar">${escapeHtml(vid.channel.charAt(0).toUpperCase())}</div>`;
 
         card.innerHTML = `
           <div class="thumb-wrap">
-            <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" />
+            <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
             ${isNew ? `<span class="new-badge">NEW</span>` : ''}
             <span class="duration-badge">${formatTime(vid.duration)}</span>
             <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
@@ -823,55 +838,32 @@ const dbGetAll = (store) => new Promise((res) => {
           }).catch(() => {});
         }
 
-        card.querySelector('.yt-channel').onclick = (e) => {
-          e.stopPropagation();
-          setChannel(vid.channel);
-        };
-
+        // 1. Chạm vào ảnh bìa -> Bật / Tắt xem trước ngay tại chỗ
         const thumbWrap = card.querySelector('.thumb-wrap');
-        let previewTimer = null, isPreviewing = false, holdTriggered = false;
-
-        const startPreview = () => {
-          holdTriggered = true;
-          if (!isPreviewing) {
-            isPreviewing = true;
+        thumbWrap.addEventListener('contextmenu', (e) => e.preventDefault());
+        thumbWrap.addEventListener('dragstart', (e) => e.preventDefault());
+        thumbWrap.onclick = (e) => {
+          e.stopPropagation();
+          if (activePreviewThumb === thumbWrap) {
+            stopActivePreview();
+          } else {
             runPreviewOnElement(thumbWrap, vid);
           }
         };
-        const stopPreview = () => {
-          clearTimeout(previewTimer);
-          if (isPreviewing) {
-            isPreviewing = false;
-            stopActivePreview();
-          }
+
+        // 2. Chạm vào tên kênh -> Lọc kênh
+        card.querySelector('.yt-channel').onclick = (e) => {
+          e.stopPropagation();
+          stopActivePreview();
+          setChannel(vid.channel);
         };
 
-        thumbWrap.addEventListener('contextmenu', (e) => e.preventDefault());
-        thumbWrap.addEventListener('mouseenter', () => { previewTimer = setTimeout(startPreview, 400); });
-        thumbWrap.addEventListener('mouseleave', () => { stopPreview(); holdTriggered = false; });
-
-        thumbWrap.addEventListener('touchstart', () => {
-          holdTriggered = false;
-          previewTimer = setTimeout(startPreview, 380);
-        }, { passive: true });
-        thumbWrap.addEventListener('touchmove', () => {
-          clearTimeout(previewTimer);
-          if (isPreviewing) stopPreview();
-        }, { passive: true });
-        thumbWrap.addEventListener('touchend', (e) => {
-          clearTimeout(previewTimer);
-          if (isPreviewing || holdTriggered) {
-            e.preventDefault();
-            stopPreview();
-            setTimeout(() => { holdTriggered = false; }, 100);
-          }
-        });
-
-        card.onclick = () => {
-          if (holdTriggered) return;
-          stopPreview();
+        // 3. Chạm vào tiêu đề / vùng thông tin dưới ảnh -> Mở trang xem phim
+        card.querySelector('.yt-meta').onclick = () => {
+          stopActivePreview();
           openWatchPage(vid);
         };
+
         frag.appendChild(card);
       });
 
@@ -893,25 +885,30 @@ const dbGetAll = (store) => new Promise((res) => {
         gridObserver.observe(sentinel);
       }
     }
+
     const previewVideo = document.createElement('video');
     previewVideo.muted = true; previewVideo.playsInline = true; previewVideo.preload = 'metadata';
-        let previewInterval = null, previewUrl = null;
+    previewVideo.setAttribute('draggable', 'false');
+    let previewInterval = null, previewUrl = null;
 
     async function runPreviewOnElement(container, vid) {
       stopActivePreview();
+      activePreviewThumb = container;
+
       const badge = document.createElement('span');
       badge.className = 'preview-badge';
       badge.textContent = '⏳ Đang tải...';
       container.appendChild(badge);
 
-      // Ưu tiên 1: Dùng ảnh động .webp siêu nhẹ trong thư mục Previews/ (Mượt tức thì)
       const pHandle = previewMap[vid.baseName.toLowerCase()];
       if (pHandle) {
         try {
           const pFile = await pHandle.getFile();
+          if (activePreviewThumb !== container) return;
           previewUrl = URL.createObjectURL(pFile);
           const img = document.createElement('img');
           img.className = 'preview-webp';
+          img.setAttribute('draggable', 'false');
           img.src = previewUrl;
           img.onload = () => { badge.textContent = '▶ XEM TRƯỚC'; };
           container.appendChild(img);
@@ -919,9 +916,9 @@ const dbGetAll = (store) => new Promise((res) => {
         } catch (e) {}
       }
 
-      // Ưu tiên 2 (Dự phòng): Nếu chưa tạo .webp thì mới chạy trực tiếp từ file video gốc
       try {
         const file = await vid.fileHandle.getFile();
+        if (activePreviewThumb !== container) return;
         previewUrl = URL.createObjectURL(file);
         previewVideo.src = previewUrl;
         container.appendChild(previewVideo);
@@ -943,6 +940,7 @@ const dbGetAll = (store) => new Promise((res) => {
     }
 
     function stopActivePreview() {
+      activePreviewThumb = null;
       clearInterval(previewInterval);
       previewVideo.pause(); previewVideo.removeAttribute('src');
       if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
@@ -1066,11 +1064,21 @@ const dbGetAll = (store) => new Promise((res) => {
       // 2. Render danh sách Video gợi ý (Ưu tiên: Cùng Series > Cùng Kênh > Cùng Tag/Diễn viên)
       renderRelatedVideos(vid);
 
-      // 3. Nạp file video nhanh
+          // 3. Nạp file video (Tự động nạp 100% vào RAM nếu file <= 600MB để tua tức thì)
       try {
         const file = await vid.fileHandle.getFile();
         if (currentUrl) URL.revokeObjectURL(currentUrl);
-        currentUrl = URL.createObjectURL(file);
+
+        const RAM_LIMIT = 600 * 1024 * 1024; // 600MB
+        if (file.size <= RAM_LIMIT) {
+          showHud('⏳ Đang nạp vào RAM...');
+          const buf = await file.arrayBuffer();
+          const memBlob = new Blob([buf], { type: file.type || 'video/mp4' });
+          currentUrl = URL.createObjectURL(memBlob);
+        } else {
+          currentUrl = URL.createObjectURL(file);
+        }
+
         mainVideo.muted = isUserMuted;
         mainVideo.src = currentUrl;
 
@@ -1450,9 +1458,16 @@ const dbGetAll = (store) => new Promise((res) => {
         lastTapTime = 0;
       } else {
         lastTapTime = now;
-        playerOverlay.classList.contains('hidden') ? showOverlay() : playerOverlay.classList.add('hidden');
+        if (is2xLocked) {
+          unlock2x();
+        } else {
+          playerOverlay.classList.contains('hidden') ? showOverlay() : playerOverlay.classList.add('hidden');
+        }
       }
     });
+
+    videoStage.addEventListener('contextmenu', (e) => e.preventDefault());
+    videoStage.addEventListener('dragstart', (e) => e.preventDefault());
 
     mainVideo.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !window.matchMedia('(pointer: fine)').matches) return;
