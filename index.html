@@ -60,20 +60,32 @@
     .section-title { font-size: 1rem; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
     .cw-row { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
     .cw-row::-webkit-scrollbar { display: none; }
-    .cw-card { width: 180px; flex-shrink: 0; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+        .cw-card {
+      width: calc(50% - 6px); flex-shrink: 0; cursor: pointer;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    @media (min-width: 640px) {
+      .cw-card { width: calc(25% - 9px); } /* Màn ngang: Luôn hiển thị đúng 4 thẻ Tiếp tục xem */
+    }
     .cw-card .yt-title { font-size: 0.85rem; }
-
-    .grid {
+        .grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr)); /* Dọc: 2 video 1 hàng */
+      grid-template-columns: repeat(2, minmax(0, 1fr)); /* Màn dọc: 2 cột */
       gap: 16px 10px;
       padding: 12px;
     }
     @media (min-width: 640px) {
       .grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr)); /* Ngang/Tablet: 4 video 1 hàng */
+        grid-template-columns: repeat(3, minmax(0, 1fr)); /* Tablet Y700 ngang / Laptop nhỏ: 3 cột to rõ */
         gap: 20px 14px;
         padding: 14px 16px;
+      }
+    }
+    @media (min-width: 1200px) {
+      .grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)); /* Màn hình lớn 16 inch: 4 cột */
+        gap: 22px 16px;
+        padding: 16px 20px;
       }
     }
     .card, .cw-card, .ep-item {
@@ -306,6 +318,37 @@
     }
     .batch-bar.open { display: flex; }
     body.select-mode { padding-bottom: 85px; }
+        /* --- Dải ngang Video Mới (Hiển thị 4 thẻ vừa khít màn hình ngang, trượt để xem thêm) --- */
+    .new-row {
+      display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px;
+      scrollbar-width: none; scroll-snap-type: x mandatory;
+    }
+    .new-row::-webkit-scrollbar { display: none; }
+       .new-card {
+      width: calc(50% - 6px); flex-shrink: 0; cursor: pointer;
+      display: flex; flex-direction: column; gap: 6px; scroll-snap-align: start;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none;
+    }
+    @media (min-width: 640px) {
+      .new-card { width: calc(33.333% - 8px); } /* Tablet Y700 ngang: 3 video vừa khít khung */
+    }
+    @media (min-width: 1200px) {
+      .new-card { width: calc(25% - 9px); } /* Màn hình 16 inch: 4 video vừa khít khung */
+    }
+    .new-card .yt-title { font-size: 0.86rem; }
+    .see-all-btn {
+      background: var(--chip-bg); color: var(--text); padding: 4px 12px;
+      border-radius: 14px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+    }
+    .see-all-btn:hover { background: #3a3a3a; }
+        /* --- Tùy chọn ép số cột thủ công (Dùng khi Mirror Mode) --- */
+    body.cols-2 .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.cols-3 .grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    body.cols-4 .grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+
+    body.cols-2 .new-card { width: calc(50% - 6px) !important; }
+    body.cols-3 .new-card { width: calc(33.333% - 8px) !important; }
+    body.cols-4 .new-card { width: calc(25% - 9px) !important; }
   </style>
 </head>
 <body>
@@ -321,6 +364,11 @@
         <option value="channel">Gom theo Kênh</option>
         <option value="dur_desc">Thời lượng: Dài → Ngắn</option>
         <option value="dur_asc">Thời lượng: Ngắn → Dài</option>
+           <select id="gridColsSelect" title="Số cột hiển thị">
+        <option value="auto">Cột: Tự động</option>
+        <option value="2">2 cột</option>
+        <option value="3">3 cột</option>
+        <option value="4">4 cột</option>
       </select>
       <button id="rescanBtn" title="Quét lại ổ cứng khi có phim mới">🔄</button>
       <button class="primary" id="pickDirBtn">📂 Mở kho</button>
@@ -328,12 +376,20 @@
   </header>
 
   <div class="channel-bar" id="channelBar" style="display:none;"></div>
+    <div class="channel-bar" id="channelBar" style="display:none;"></div>
 
   <div class="section-block" id="cwSection" style="display:none;">
     <div class="section-title">Tiếp tục xem</div>
     <div class="cw-row" id="cwRow"></div>
   </div>
 
+  <div class="section-block" id="newSection" style="display:none;">
+    <div class="section-title">
+      <span>🆕 Video mới</span>
+      <button class="see-all-btn" id="seeAllNewBtn">Xem tất cả</button>
+    </div>
+    <div class="new-row" id="newRow"></div>
+  </div>
   <div id="emptyState" class="empty-state">
     <h3>Chưa chọn thư mục phim</h3>
     <p>Chọn thư mục gốc chứa video, <b>data.csv</b> (tùy chọn) và <b>actors.csv</b> (tùy chọn).</p>
@@ -795,8 +851,8 @@
 
       const channels = [...new Set(allVideos.map(v => v.channel))].sort();
       let html = `<div class="ch-chip no-img ${activeChannel === 'ALL' ? 'active' : ''}" onclick="setChannel('ALL')">Tất cả</div>`;
+      html += `<div class="ch-chip no-img ${activeChannel === 'NEW' ? 'active' : ''}" onclick="setChannel('NEW')">🆕 Mới</div>`;
       html += `<div class="ch-chip no-img ${activeChannel === 'FAV' ? 'active' : ''}" onclick="setChannel('FAV')">❤️ Yêu thích</div>`;
-
       channels.forEach(ch => {
         const av = channelAvatars[ch.toLowerCase()];
         const iconHtml = av
@@ -814,9 +870,47 @@
     let lastRenderedChannelGroup = null;
     let gridObserver = null;
 
-    function renderHome() {
+        function renderHome() {
       const q = searchQuery.toLowerCase().trim();
 
+      // 1. Dải ngang Video Mới (Chỉ hiện ở trang chủ Tất cả, hiển thị 4 thẻ/khung, trượt để xem thêm)
+      const newSec = document.getElementById('newSection');
+      const newRow = document.getElementById('newRow');
+      const allNewVideos = allVideos.filter(v => v.progress === 0);
+
+      if (allNewVideos.length && activeChannel === 'ALL' && !q) {
+        newSec.style.display = 'block';
+        document.getElementById('seeAllNewBtn').textContent = `Xem tất cả (${allNewVideos.length})`;
+        newRow.innerHTML = '';
+
+        // Lấy tối đa 20 video mới nhất để trượt ngang (nhấn Xem tất cả để xem toàn bộ)
+        allNewVideos.slice(0, 20).forEach(vid => {
+          const item = document.createElement('div');
+          item.className = 'new-card';
+          item.innerHTML = `
+            <div class="thumb-wrap">
+              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+              <span class="new-badge">NEW</span>
+              <span class="duration-badge">${formatTime(vid.duration)}</span>
+            </div>
+            <div class="yt-title">${escapeHtml(vid.title)}</div>
+            <div class="yt-channel" style="margin-top:-2px;">${escapeHtml(vid.channel)}</div>
+          `;
+          if (!vid.thumbUrl && vid.thumbHandle) {
+            vid.thumbHandle.getFile().then(f => {
+              vid.thumbUrl = URL.createObjectURL(f);
+              const imgEl = item.querySelector('img');
+              if (imgEl) imgEl.src = vid.thumbUrl;
+            }).catch(() => {});
+          }
+          item.onclick = () => openWatchPage(vid);
+          newRow.appendChild(item);
+        });
+      } else {
+        newSec.style.display = 'none';
+      }
+
+      // 2. Dải ngang Tiếp tục xem
       const cwSec = document.getElementById('cwSection');
       const cwRow = document.getElementById('cwRow');
       const inProgress = allVideos.filter(v => v.duration > 0 && v.progress > 3 && (v.progress / v.duration) < 0.9);
@@ -849,9 +943,11 @@
         cwSec.style.display = 'none';
       }
 
+      // 3. Lọc danh sách chính bên dưới (Giữ nguyên video mới bên trong từng Kênh)
       let list = allVideos.filter(v => {
+        if (activeChannel === 'NEW' && v.progress !== 0) return false;
         if (activeChannel === 'FAV' && !v.liked) return false;
-        if (activeChannel !== 'ALL' && activeChannel !== 'FAV' && v.channel !== activeChannel) return false;
+        if (activeChannel !== 'ALL' && activeChannel !== 'NEW' && activeChannel !== 'FAV' && v.channel !== activeChannel) return false;
         if (!q) return true;
         const matchActorAlias = v.actors.some(a => {
           if (a.toLowerCase().includes(q)) return true;
@@ -869,24 +965,29 @@
           matchActorAlias;
       });
 
-      // Luôn ưu tiên video NEW (progress === 0) lên trước trong mọi chế độ sắp xếp
-      list.sort((a, b) => {
+            list.sort((a, b) => {
+        if (sortMode === 'dur_desc') {
+          const aNew = a.progress === 0 ? 0 : 1;
+          const bNew = b.progress === 0 ? 0 : 1;
+          if (aNew !== bNew) return aNew - bNew;
+          return (b.duration || 0) - (a.duration || 0);
+        }
+        if (sortMode === 'dur_asc') {
+          const aNew = a.progress === 0 ? 0 : 1;
+          const bNew = b.progress === 0 ? 0 : 1;
+          if (aNew !== bNew) return aNew - bNew;
+          return (a.duration || 0) - (b.duration || 0);
+        }
+        // Mặc định (Gom theo Kênh): Gom nhóm theo tên Kênh trước -> Bên trong mỗi Kênh đẩy video NEW lên đầu
+        const chCmp = a.channel.localeCompare(b.channel, undefined, { numeric: true });
+        if (chCmp !== 0) return chCmp;
+
         const aNew = a.progress === 0 ? 0 : 1;
         const bNew = b.progress === 0 ? 0 : 1;
         if (aNew !== bNew) return aNew - bNew;
 
-        if (sortMode === 'dur_desc') {
-          return (b.duration || 0) - (a.duration || 0);
-        }
-        if (sortMode === 'dur_asc') {
-          return (a.duration || 0) - (b.duration || 0);
-        }
-        // Mặc định: Gom theo Kênh A->Z, trong cùng Kênh xếp tên A->Z
-        const chCmp = a.channel.localeCompare(b.channel, undefined, { numeric: true });
-        if (chCmp !== 0) return chCmp;
         return a.title.localeCompare(b.title, undefined, { numeric: true });
       });
-
       currentFilteredList = list;
       renderedCount = 0;
       lastRenderedChannelGroup = null;
@@ -912,18 +1013,17 @@
       const showGroupHeaders = (sortMode === 'channel' && activeChannel === 'ALL' && !searchQuery.trim());
 
       nextSlice.forEach(vid => {
-        // Chèn thanh tiêu đề Kênh khi đang ở chế độ Gom theo Kênh
+               // Chèn thanh tiêu đề Kênh khi đang ở chế độ Gom theo Kênh
         if (showGroupHeaders) {
-          const groupKey = (vid.progress === 0 ? '🆕 MỚI - ' : '') + vid.channel;
-          if (groupKey !== lastRenderedChannelGroup) {
-            lastRenderedChannelGroup = groupKey;
+          if (vid.channel !== lastRenderedChannelGroup) {
+            lastRenderedChannelGroup = vid.channel;
             const headerEl = document.createElement('div');
             headerEl.className = 'channel-group-header';
             const av = channelAvatars[vid.channel.toLowerCase()];
             const avHtml = av
               ? `<img class="yt-avatar" style="width:26px;height:26px;" src="${av}" alt="" draggable="false">`
               : `<div class="yt-avatar" style="width:26px;height:26px;font-size:0.78rem;">${escapeHtml(vid.channel.charAt(0).toUpperCase())}</div>`;
-            const countInCh = currentFilteredList.filter(v => v.channel === vid.channel && (v.progress === 0) === (vid.progress === 0)).length;
+            const countInCh = currentFilteredList.filter(v => v.channel === vid.channel).length;
             headerEl.innerHTML = `${avHtml}<span>${escapeHtml(vid.channel)}</span><span class="channel-group-count">${countInCh}</span>`;
             headerEl.onclick = () => setChannel(vid.channel);
             frag.appendChild(headerEl);
@@ -1758,6 +1858,16 @@
     };
     document.getElementById('searchInput').oninput = (e) => { searchQuery = e.target.value; renderHome(); };
     document.getElementById('sortSelect').onchange = (e) => { sortMode = e.target.value; renderHome(); };
+        // --- Tùy chỉnh số cột lưới (Tự động / 2 / 3 / 4 cột) ---
+    const gridColsSelect = document.getElementById('gridColsSelect');
+    function applyGridCols(val) {
+      document.body.classList.remove('cols-2', 'cols-3', 'cols-4');
+      if (val !== 'auto') document.body.classList.add(`cols-${val}`);
+      gridColsSelect.value = val;
+      localStorage.setItem('mytube_grid_cols', val);
+    }
+    gridColsSelect.onchange = (e) => applyGridCols(e.target.value);
+    applyGridCols(localStorage.getItem('mytube_grid_cols') || 'auto');
     // --- Logic Chế độ Chọn nhiều (Long-Hold Batch Actions) ---
     let isSelectMode = false;
     const selectedFiles = new Set();
@@ -1870,6 +1980,9 @@
 
     enableMouseHorizontalScroll(document.getElementById('channelBar'));
     enableMouseHorizontalScroll(document.getElementById('cwRow'));
+    document.getElementById('seeAllNewBtn').onclick = () => setChannel('NEW');
+enableMouseHorizontalScroll(document.getElementById('newRow'));
+
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
     initDB().then(restoreLastDirectory);
   </script>
