@@ -474,6 +474,26 @@
     .wiki-aliases { font-size: 0.84rem; color: #64b5f6; margin-top: 2px; }
     .wiki-meta { font-size: 0.82rem; color: var(--subtext); margin-top: 4px; }
     .wiki-bio { font-size: 0.88rem; color: #ddd; line-height: 1.5; background: rgba(0,0,0,0.22); padding: 10px 12px; border-radius: 10px; }
+     /* --- Header & Tab Video | Shorts bên trong từng Kênh --- */
+    .ch-profile-bar {
+      margin: 10px 16px 6px; padding: 14px 16px; background: var(--surface);
+      border-radius: 14px; border: 1px solid #2d2d2d;
+      display: none; flex-direction: column; gap: 12px;
+    }
+    .ch-profile-bar.open { display: flex; }
+    .ch-profile-top { display: flex; align-items: center; gap: 14px; }
+    .ch-profile-av {
+      width: 54px; height: 54px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+      background: #333; display: flex; align-items: center; justify-content: center;
+      font-size: 1.35rem; font-weight: 800; color: #fff;
+    }
+    .ch-profile-tabs { display: flex; gap: 8px; border-top: 1px solid #2c2c2c; padding-top: 10px; }
+    .ch-tab-btn {
+      background: var(--chip-bg); color: var(--subtext); padding: 6px 14px;
+      border-radius: 18px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    }
+    .ch-tab-btn.active { background: #fff; color: #000; }
+ 
   </style>
 </head>
 <body>
@@ -513,6 +533,7 @@
     <button class="lib-tab-btn" id="libTabTags">🏷️ Chủ đề (Tag)</button>
   </div>
   <div id="wikiContainer"></div>
+    <div class="ch-profile-bar" id="chProfileBar"></div>
   <div class="section-block" id="cwSection" style="display:none;">
     <div class="section-title">Tiếp tục xem</div>
     <div class="cw-row" id="cwRow"></div>
@@ -767,37 +788,38 @@
         alert('⚠️ Không thể truy cập thư mục kho phim. Vui lòng cắm lại ổ cứng hoặc chọn lại thư mục.');
       }
     }
-        async function loadWorkspace(rootHandle, forceRescan = false) {
+         async function loadWorkspace(rootHandle, forceRescan = false) {
       document.getElementById('emptyState').style.display = 'none';
       const grid = document.getElementById('videoGrid');
 
-      let thumbMap = {};
-      let videoFiles = [];
-      let csvMap = {};
-      let avatarHandles = {};
+      // Nạp lại dữ liệu cũ đã có trong bộ nhớ đệm để tận dụng lại ảnh/preview cũ (chỉ quét thêm phần mới)
+      const cached = (await dbGet('cache', 'workspaceData')) || {};
+      let thumbMap = cached.thumbMap || {};
+      let videoFiles = cached.videoFiles || [];
+      let csvMap = cached.csvMap || {};
+      let avatarHandles = cached.avatarHandles || {};
+      previewMap = cached.previewMap || {};
+      actorProfiles = cached.actorProfiles || {};
+      actorAliasMap = cached.actorAliasMap || {};
+      actorPhotoHandles = cached.actorPhotoHandles || {};
+      tagPhotoHandles = cached.tagPhotoHandles || {};
+      tagProfiles = cached.tagProfiles || {};
 
-      // Kiểm tra xem đã có bản lưu cấu trúc thư mục trong IndexedDB chưa
-      const cached = !forceRescan ? await dbGet('cache', 'workspaceData') : null;
+      const hasValidCache = videoFiles.length > 0;
 
-      if (cached && cached.videoFiles && cached.videoFiles.length > 0) {
-        // Nạp tức thì từ bộ nhớ đệm (dưới 0.3 giây, không cần quét lại ổ cứng OTG)
-        videoFiles = cached.videoFiles;
-        thumbMap = cached.thumbMap || {};
-        previewMap = cached.previewMap || {};
-        csvMap = cached.csvMap || {};
-        avatarHandles = cached.avatarHandles || {};
-        actorProfiles = cached.actorProfiles || {};
-        actorAliasMap = cached.actorAliasMap || {};
-                actorPhotoHandles = cached.actorPhotoHandles || {};
-        tagPhotoHandles = cached.tagPhotoHandles || {};
-        tagProfiles = cached.tagProfiles || {};
-      } else {
-        // Quét ổ cứng (Chỉ chạy lần đầu hoặc khi bấm nút 🔄 Quét lại)
-        grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:#aaa;">⏳ Đang quét danh sách tệp từ ổ cứng (Chỉ mất thời gian ở lần đầu)...</div>';
+      if (!hasValidCache || forceRescan) {
+        if (!hasValidCache) {
+          grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:#aaa;">⏳ Đang quét kho phim lần đầu...</div>';
+        } else {
+          // Hiển thị thông báo nhỏ ở góc trên thay vì xóa trắng màn hình khi quét bổ sung
+          const badge = document.getElementById('appVersionBadge');
+          badge.dataset.oldVer = badge.textContent;
+          badge.textContent = '⏳ Đang cập nhật...';
+        }
+
+        // 1. Luôn đọc lại toàn bộ 3 file CSV (rất nhẹ, chỉ mất ~0.05s) để cập nhật mọi thông tin mới sửa
         actorProfiles = {};
         actorAliasMap = {};
-        previewMap = {};
-
         try {
           const actHandle = await rootHandle.getFileHandle('actors.csv');
           const actText = await (await actHandle.getFile()).text();
@@ -809,6 +831,7 @@
           const csvText = await (await csvHandle.getFile()).text();
           csvMap = parseFilmsCSV(csvText);
         } catch (e) {}
+
         tagProfiles = {};
         try {
           const tagCsvHandle = await rootHandle.getFileHandle('tags.csv');
@@ -816,42 +839,13 @@
           parseTagsCSV(tagCsvText);
         } catch (e) {}
 
-        actorPhotoHandles = {};
-        try {
-          const actDir = await rootHandle.getDirectoryHandle('Actors');
-          for await (const entry of actDir.values()) {
-            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
-              const base = entry.name.replace(/\.[^/.]+$/, '').trim();
-              const subMatch = base.match(/^(.+)_([1-4])$/);
-              if (subMatch) {
-                const key = subMatch[1].trim().toLowerCase();
-                if (!actorPhotoHandles[key]) actorPhotoHandles[key] = { main: null, subs: [] };
-                actorPhotoHandles[key].subs[parseInt(subMatch[2], 10) - 1] = entry;
-              } else {
-                const key = base.toLowerCase();
-                if (!actorPhotoHandles[key]) actorPhotoHandles[key] = { main: null, subs: [] };
-                actorPhotoHandles[key].main = entry;
-              }
-            }
-          }
-        } catch (e) {}
-
-        tagPhotoHandles = {};
-        try {
-          const tagDir = await rootHandle.getDirectoryHandle('Tags');
-          for await (const entry of tagDir.values()) {
-            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
-              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              tagPhotoHandles[base] = entry;
-            }
-          }
-        } catch (e) {}
+        // 2. Chỉ quét bổ sung những file ảnh mới chưa có trong bộ nhớ đệm
         try {
           const avDir = await rootHandle.getDirectoryHandle('Avatars');
           for await (const entry of avDir.values()) {
             if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
               const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              avatarHandles[base] = entry;
+              if (!avatarHandles[base]) avatarHandles[base] = entry;
             }
           }
         } catch (e) {}
@@ -861,7 +855,7 @@
           for await (const entry of thumbsDir.values()) {
             if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
               const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              thumbMap[base] = entry;
+              if (!thumbMap[base]) thumbMap[base] = entry;
             }
           }
         } catch (e) {}
@@ -871,23 +865,58 @@
           for await (const entry of previewsDir.values()) {
             if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.webp')) {
               const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              previewMap[base] = entry;
+              if (!previewMap[base]) previewMap[base] = entry;
             }
           }
         } catch (e) {}
 
-        const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews'];
-                async function walkVideos(dir, parentFolder = '', isShort = false) {
+        try {
+          const actDir = await rootHandle.getDirectoryHandle('Actors');
+          for await (const entry of actDir.values()) {
+            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
+              const base = entry.name.replace(/\.[^/.]+$/, '').trim();
+              const subM = base.match(/^(.+)_([1-4])$/);
+              if (subM) {
+                const key = subM[1].trim().toLowerCase();
+                if (!actorPhotoHandles[key]) actorPhotoHandles[key] = { main: null, subs: [] };
+                const idx = parseInt(subM[2], 10) - 1;
+                if (!actorPhotoHandles[key].subs[idx]) actorPhotoHandles[key].subs[idx] = entry;
+              } else {
+                const key = base.toLowerCase();
+                if (!actorPhotoHandles[key]) actorPhotoHandles[key] = { main: null, subs: [] };
+                if (!actorPhotoHandles[key].main) actorPhotoHandles[key].main = entry;
+              }
+            }
+          }
+        } catch (e) {}
+
+        try {
+          const tagDir = await rootHandle.getDirectoryHandle('Tags');
+          for await (const entry of tagDir.values()) {
+            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
+              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+              if (!tagPhotoHandles[base]) tagPhotoHandles[base] = entry;
+            }
+          }
+        } catch (e) {}
+
+        // 3. Quét cây thư mục video (giữ lại tham chiếu cũ nếu trùng tên, chỉ thêm video mới)
+        const oldVidMap = new Map(videoFiles.map(v => [v.fileName.toLowerCase(), v]));
+        const freshVideoFiles = [];
+        const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews', 'tags'];
+
+        async function walkVideos(dir, parentFolder = '', isShort = false) {
           for await (const entry of dir.values()) {
             if (entry.kind === 'file') {
               const lower = entry.name.toLowerCase();
               if (VIDEO_EXTS.some(ext => lower.endsWith(ext))) {
-                videoFiles.push({
+                const dirLow = dir.name.toLowerCase();
+                freshVideoFiles.push({
                   fileName: entry.name,
                   baseName: entry.name.replace(/\.[^/.]+$/, ''),
                   folderChannel: parentFolder || 'Kho Phim',
-                  isShortFolder: isShort,
-                  handle: entry
+                  isShortFolder: isShort || dirLow === 'shorts',
+                  handle: oldVidMap.has(lower) ? oldVidMap.get(lower).handle : entry
                 });
               }
             } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
@@ -898,14 +927,22 @@
           }
         }
         await walkVideos(rootHandle);
-        // Lưu lại bản đồ thư mục vào IndexedDB cho các lần mở sau
-                await dbPut('cache', {
+        videoFiles = freshVideoFiles;
+
+        // Lưu lại bản đồ mới vào IndexedDB
+        await dbPut('cache', {
           videoFiles, thumbMap, previewMap, csvMap, avatarHandles,
           actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
         }, 'workspaceData');
+
+        const badge = document.getElementById('appVersionBadge');
+        if (badge.dataset.oldVer) badge.textContent = badge.dataset.oldVer;
       }
 
-      // Tạo URL cho ảnh đại diện Kênh
+      // Thu hồi bộ nhớ URL ảnh đại diện cũ trước khi tạo mới (chống rò rỉ RAM)
+      Object.values(channelAvatars).forEach(url => {
+        if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
+      });
       channelAvatars = {};
       for (const [k, handle] of Object.entries(avatarHandles)) {
         try {
@@ -930,6 +967,22 @@
 
         const rawActors = splitMultiTags(row.dien_vien);
         const normalizedActors = [...new Set(rawActors.map(resolveActorName))];
+        const genreList = splitMultiTags(row.the_loai);
+        const allAliases = normalizedActors.flatMap(a => actorProfiles[a] ? actorProfiles[a].aliases : []);
+        const rawSearchBlob = [
+          row.ten_hien_thi || vf.baseName,
+          row.kenh || vf.folderChannel,
+          row.bo_phim || '',
+          row.dao_dien || '',
+          row.quoc_gia || '',
+          row.nam || '',
+          ...normalizedActors,
+          ...rawActors,
+          ...allAliases,
+          ...genreList
+        ].join(' ').toLowerCase();
+        const noAccentBlob = rawSearchBlob.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+        const dur = parseDurationStr(row.thoi_luong) || saved.duration || 0;
 
         merged.push({
           fileName: vf.fileName,
@@ -944,10 +997,11 @@
           director: row.dao_dien || '',
           actors: normalizedActors,
           rawActorsLower: rawActors.map(a => a.toLowerCase()),
-          genres: splitMultiTags(row.the_loai),
+          genres: genreList,
+          searchIndex: rawSearchBlob + ' ' + noAccentBlob,
           desc: row.mo_ta || '',
-          duration: parseDurationStr(row.thoi_luong) || saved.duration || 0,
-          isShort: !!vf.isShortFolder || ((parseDurationStr(row.thoi_luong) || saved.duration || 0) > 0 && (parseDurationStr(row.thoi_luong) || saved.duration || 0) < 60),
+          duration: dur,
+          isShort: !!vf.isShortFolder || (dur > 0 && dur < 60),
           progress: saved.progress || 0,
           liked: !!saved.liked,
           thumbUrl: thumbUrl,
@@ -960,7 +1014,6 @@
       renderChannelBar();
       renderHome();
     }
-
     // --- CSV Parsers & Actor Alias Resolver ---
     function parseFilmsCSV(text) {
       const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
@@ -1112,7 +1165,17 @@
       bar.innerHTML = html;
     }
 
-    function setChannel(ch) { activeChannel = ch; renderChannelBar(); renderHome(); }
+    let activeChannelTab = 'VIDEOS'; // 'VIDEOS' | 'SHORTS'
+    function setChannel(ch) {
+      activeChannel = ch;
+      activeChannelTab = 'VIDEOS';
+      renderChannelBar();
+      renderHome();
+    }
+    function switchChannelTab(tab) {
+      activeChannelTab = tab;
+      renderHome();
+    }
         const BATCH_SIZE = 24;
     let currentFilteredList = [];
     let renderedCount = 0;
@@ -1243,6 +1306,41 @@
       libBar.classList.remove('open');
       wikiBox.innerHTML = '';
       grid.style.display = 'grid';
+    const chProfileBar = document.getElementById('chProfileBar');
+    chProfileBar.classList.remove('open');
+    chProfileBar.innerHTML = '';
+
+    // Hiển thị Header & 2 Tab (Video | Shorts) nếu đang lọc vào một Kênh cụ thể
+    const isSpecificChannel = !['ALL', 'NEW', 'SHORTS', 'FAV', 'LIBRARY'].includes(activeChannel);
+    if (isSpecificChannel) {
+      const chVideos = allVideos.filter(v => v.channel === activeChannel);
+      const longCount = chVideos.filter(v => !v.isShort).length;
+      const shortCount = chVideos.filter(v => v.isShort).length;
+      const av = channelAvatars[activeChannel.toLowerCase()];
+      const avHtml = av
+        ? `<img class="ch-profile-av" src="${av}" alt="">`
+        : `<div class="ch-profile-av">${escapeHtml(activeChannel.charAt(0).toUpperCase())}</div>`;
+
+      // Nếu kênh chỉ có Shorts mà không có video dài -> tự chuyển sang tab Shorts
+      if (longCount === 0 && shortCount > 0) activeChannelTab = 'SHORTS';
+
+      chProfileBar.classList.add('open');
+      chProfileBar.innerHTML = `
+        <div class="ch-profile-top">
+          ${avHtml}
+          <div>
+            <div style="font-size:1.15rem; font-weight:700; color:#fff;">${escapeHtml(activeChannel)}</div>
+            <div style="font-size:0.8rem; color:var(--subtext); margin-top:2px;">${longCount} video • ${shortCount} Shorts</div>
+          </div>
+        </div>
+        ${(longCount > 0 && shortCount > 0) ? `
+          <div class="ch-profile-tabs">
+            <button class="ch-tab-btn ${activeChannelTab === 'VIDEOS' ? 'active' : ''}" onclick="switchChannelTab('VIDEOS')">🎬 Video (${longCount})</button>
+            <button class="ch-tab-btn ${activeChannelTab === 'SHORTS' ? 'active' : ''}" onclick="switchChannelTab('SHORTS')">📱 Shorts (${shortCount})</button>
+          </div>
+        ` : ''}
+      `;
+    }
 
       // 1. Chế độ Thư viện trực quan (Diễn viên & Chủ đề Tag)
       if (activeChannel === 'LIBRARY') {
@@ -1377,7 +1475,9 @@
       // 5. Dải ngang Shorts
       const shortsSec = document.getElementById('shortsSection');
       const shortsRow = document.getElementById('shortsRow');
-      const allShorts = allVideos.filter(v => v.isShort);
+      const allShorts = allVideos
+        .filter(v => v.isShort)
+        .sort((a, b) => (a.progress === 0 ? 0 : 1) - (b.progress === 0 ? 0 : 1));
 
       if (allShorts.length && activeChannel === 'ALL' && !q) {
         shortsSec.style.display = 'block';
@@ -1410,7 +1510,8 @@
       }
 
       // 6. Lưới danh sách chính bên dưới
-      if (activeChannel === 'SHORTS') {
+            const isViewingShortsGrid = (activeChannel === 'SHORTS') || (isSpecificChannel && activeChannelTab === 'SHORTS');
+      if (isViewingShortsGrid) {
         grid.classList.add('shorts-mode');
       } else {
         grid.classList.remove('shorts-mode');
@@ -1419,12 +1520,14 @@
       let list = allVideos.filter(v => {
         if (activeChannel === 'SHORTS') {
           if (!v.isShort) return false;
+        } else if (isSpecificChannel) {
+          if (v.channel !== activeChannel) return false;
+          if (activeChannelTab === 'SHORTS' ? !v.isShort : v.isShort) return false;
         } else if (activeChannel === 'ALL' && !q) {
           if (v.isShort) return false;
         }
         if (activeChannel === 'NEW' && v.progress !== 0) return false;
         if (activeChannel === 'FAV' && !v.liked) return false;
-        if (activeChannel !== 'ALL' && activeChannel !== 'NEW' && activeChannel !== 'SHORTS' && activeChannel !== 'FAV' && v.channel !== activeChannel) return false;
         if (!q) return true;
         const cleanQ = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
         return v.searchIndex ? (v.searchIndex.includes(q) || v.searchIndex.includes(cleanQ)) : v.title.toLowerCase().includes(q);
