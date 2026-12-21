@@ -318,7 +318,7 @@
       display: flex; align-items: center; gap: 10px;
       font-size: 1.02rem; font-weight: 700; color: #fff; cursor: pointer;
     }
-    .channel-shelf-title:hover { color: var(--accent);
+    .channel-shelf-title:hover { color: var(--accent);}
     /* --- Chế độ chọn nhiều (Kích hoạt bằng nhấn giữ) --- */
     .select-check {
       position: absolute; top: 8px; right: 8px; z-index: 6;
@@ -474,11 +474,12 @@
       font-size: 3rem; font-weight: 800; color: #666;
     }
     .wiki-right-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-    .wiki-sub-grid {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+   .wiki-sub-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+      max-width: 360px;
     }
     .wiki-sub-img {
-      width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; object-fit: cover;
+      width: 100%; aspect-ratio: 1 / 1; border-radius: 8px; object-fit: cover; object-position: top center;
       background: #252525; cursor: pointer; border: 2px solid transparent; transition: 0.15s;
     }
     .wiki-sub-img:hover, .wiki-sub-img.active { border-color: var(--accent); }
