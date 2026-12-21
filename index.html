@@ -369,6 +369,111 @@
       padding: 4px 8px 4px 12px; font-size: 0.85rem; color: var(--subtext);
     }
     .menu-row-select select { padding: 5px 8px; font-size: 0.8rem; border-radius: 8px; }
+        /* --- Dải ngang & Lưới khung đứng 9:16 cho Shorts --- */
+    .shorts-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+    .shorts-row::-webkit-scrollbar { display: none; }
+    .short-card {
+      width: calc(33.333% - 7px); flex-shrink: 0; cursor: pointer;
+      display: flex; flex-direction: column; gap: 6px;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none;
+    }
+    @media (min-width: 640px) {
+      .short-card { width: calc(20% - 8px); } /* 5 thẻ Shorts vừa khít màn ngang */
+    }
+    .grid.shorts-mode { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 14px 10px; }
+    @media (min-width: 640px) {
+      .grid.shorts-mode { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+    }
+    .short-thumb-wrap {
+      position: relative; width: 100%; aspect-ratio: 9 / 16;
+      background: #1a1a1a; border-radius: 10px; overflow: hidden;
+    }
+    .short-thumb-wrap img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+      pointer-events: none; -webkit-user-drag: none;
+    }
+
+    /* --- Trình phát lướt dọc Shorts (#shortsPage - Tự thích ứng khung ngang/dọc không cần xoay máy) --- */
+    #shortsPage {
+      position: fixed; inset: 0; z-index: 150; background: #000;
+      display: none; align-items: center; justify-content: center;
+      touch-action: none; user-select: none;
+    }
+    #shortsPage.open { display: flex; }
+    .shorts-container {
+      position: relative; width: 100%; height: 100%; max-width: 500px;
+      background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden;
+      transition: max-width 0.2s;
+    }
+    /* Khi phát clip ngắn khung ngang (16:9) trên màn hình ngang -> Tự mở rộng khung to rõ */
+    .shorts-container.landscape-short { max-width: 960px; }
+    #shortsVideo { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+    .shorts-top-bar {
+      position: absolute; top: 14px; left: 14px; right: 14px; z-index: 10;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .shorts-bottom-info {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
+      padding: 40px 16px 20px;
+      background: linear-gradient(to top, rgba(0,0,0,0.88), transparent);
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+    }
+    .shorts-side-btns { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+    .shorts-circle-btn {
+      width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.18);
+      backdrop-filter: blur(6px); color: #fff; font-size: 1.1rem;
+      display: flex; align-items: center; justify-content: center; padding: 0;
+    }
+        /* --- Thư viện trực quan 2 cột cho Actor & Tag --- */
+    .lib-header-bar {
+      padding: 10px 16px 4px; display: none; gap: 10px; align-items: center;
+    }
+    .lib-header-bar.open { display: flex; }
+    .lib-tab-btn {
+      background: var(--chip-bg); color: var(--subtext); padding: 7px 16px;
+      border-radius: 20px; font-size: 0.86rem; font-weight: 600; cursor: pointer;
+    }
+    .lib-tab-btn.active { background: #fff; color: #000; }
+
+    .wiki-card {
+      margin: 10px 16px 14px; padding: 16px; background: var(--surface);
+      border-radius: 14px; border: 1px solid #2d2d2d;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    @media (min-width: 640px) {
+      .wiki-card.actor-layout { flex-direction: row; align-items: flex-start; }
+      .wiki-card.tag-layout { flex-direction: row; align-items: center; }
+    }
+    .wiki-left-actor {
+      width: 100%; max-width: 240px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px;
+    }
+    .wiki-main-img {
+      width: 100%; aspect-ratio: 3 / 4; border-radius: 10px; object-fit: cover;
+      background: #272727; display: flex; align-items: center; justify-content: center;
+      font-size: 3rem; font-weight: 800; color: #666;
+    }
+    .wiki-right-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+    .wiki-sub-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+    }
+    .wiki-sub-img {
+      width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; object-fit: cover;
+      background: #252525; cursor: pointer; border: 2px solid transparent; transition: 0.15s;
+    }
+    .wiki-sub-img:hover, .wiki-sub-img.active { border-color: var(--accent); }
+    .wiki-left-tag {
+      width: 100%; max-width: 260px; flex-shrink: 0;
+    }
+    .wiki-tag-img {
+      width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; object-fit: cover;
+      background: #272727; display: flex; align-items: center; justify-content: center;
+      font-size: 2rem; font-weight: 800; color: #666;
+    }
+    .wiki-title-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .wiki-name { font-size: 1.25rem; font-weight: 700; color: #fff; }
+    .wiki-aliases { font-size: 0.84rem; color: #64b5f6; margin-top: 2px; }
+    .wiki-meta { font-size: 0.82rem; color: var(--subtext); margin-top: 4px; }
+    .wiki-bio { font-size: 0.88rem; color: #ddd; line-height: 1.5; background: rgba(0,0,0,0.22); padding: 10px 12px; border-radius: 10px; }
   </style>
 </head>
 <body>
@@ -403,6 +508,11 @@
     </div>
   </header>
   <div class="channel-bar" id="channelBar" style="display:none;"></div>
+    <div class="lib-header-bar" id="libHeaderBar">
+    <button class="lib-tab-btn active" id="libTabActors">👤 Diễn viên</button>
+    <button class="lib-tab-btn" id="libTabTags">🏷️ Chủ đề (Tag)</button>
+  </div>
+  <div id="wikiContainer"></div>
   <div class="section-block" id="cwSection" style="display:none;">
     <div class="section-title">Tiếp tục xem</div>
     <div class="cw-row" id="cwRow"></div>
@@ -414,6 +524,13 @@
       <button class="see-all-btn" id="seeAllNewBtn">Xem tất cả</button>
     </div>
     <div class="new-row" id="newRow"></div>
+  </div>
+    <div class="section-block" id="shortsSection" style="display:none;">
+    <div class="section-title">
+      <span>📱 Shorts</span>
+      <button class="see-all-btn" id="seeAllShortsBtn">Xem tất cả</button>
+    </div>
+    <div class="shorts-row" id="shortsRow"></div>
   </div>
   <div id="emptyState" class="empty-state">
     <h3>Chưa chọn thư mục phim</h3>
@@ -518,6 +635,28 @@
       </div>
     </div>
   </div>
+    <!-- Shorts Player (Tự thích ứng khung đứng & khung ngang) -->
+  <div id="shortsPage">
+    <div class="shorts-container" id="shortsStage">
+      <video id="shortsVideo" playsinline loop preload="auto" draggable="false"></video>
+      <div class="shorts-top-bar">
+        <button id="closeShortsBtn" style="background:rgba(0,0,0,0.6);">↓ Đóng</button>
+        <span id="shortsCounter" style="font-size:0.8rem; background:rgba(0,0,0,0.6); padding:4px 10px; border-radius:12px;">1 / 1</span>
+      </div>
+      <div class="shorts-bottom-info">
+        <div style="flex:1; min-width:0;">
+          <div id="shortsChannel" style="font-weight:700; font-size:0.95rem; margin-bottom:4px; cursor:pointer;">@Kênh</div>
+          <div id="shortsTitle" style="font-size:0.88rem; color:#eee; line-height:1.35;">Tiêu đề video ngắn</div>
+        </div>
+        <div class="shorts-side-btns">
+          <button class="shorts-circle-btn" id="shortsMuteBtn" title="Bật/Tắt tiếng">🔇</button>
+          <button class="shorts-circle-btn" id="shortsFavBtn" title="Yêu thích">🤍</button>
+          <button class="shorts-circle-btn" id="shortsPrevBtn" title="Clip trước">▲</button>
+          <button class="shorts-circle-btn" id="shortsNextBtn" title="Clip tiếp">▼</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <script>
     // Tự động đọc số phiên bản từ dòng CACHE_NAME bên trong file sw.js
     fetch('./sw.js', { cache: 'no-store' })
@@ -563,6 +702,10 @@
     });
     let allVideos = [];
     let channelAvatars = {}; // { channelNameLower: blobUrl }
+    let actorPhotoHandles = {}; // { 'ten_chinh': { main: handle, subs: [h1, h2, h3, h4] } }
+    let tagPhotoHandles = {};   // { 'ten_tag_lower': handle }
+    let tagProfiles = {};       // { 'ten_tag_lower': { name, bio } }
+    let libSubTab = 'ACTORS';   // 'ACTORS' | 'TAGS'
     let previewMap = {};
     let actorProfiles = {};  // { canonicalName: { name, aliases[], country, birth, bio } }
     let actorAliasMap = {};  // { anyAliasLower: canonicalName }
@@ -645,6 +788,9 @@
         avatarHandles = cached.avatarHandles || {};
         actorProfiles = cached.actorProfiles || {};
         actorAliasMap = cached.actorAliasMap || {};
+                actorPhotoHandles = cached.actorPhotoHandles || {};
+        tagPhotoHandles = cached.tagPhotoHandles || {};
+        tagProfiles = cached.tagProfiles || {};
       } else {
         // Quét ổ cứng (Chỉ chạy lần đầu hoặc khi bấm nút 🔄 Quét lại)
         grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:#aaa;">⏳ Đang quét danh sách tệp từ ổ cứng (Chỉ mất thời gian ở lần đầu)...</div>';
@@ -663,7 +809,43 @@
           const csvText = await (await csvHandle.getFile()).text();
           csvMap = parseFilmsCSV(csvText);
         } catch (e) {}
+        tagProfiles = {};
+        try {
+          const tagCsvHandle = await rootHandle.getFileHandle('tags.csv');
+          const tagCsvText = await (await tagCsvHandle.getFile()).text();
+          parseTagsCSV(tagCsvText);
+        } catch (e) {}
 
+        actorPhotoHandles = {};
+        try {
+          const actDir = await rootHandle.getDirectoryHandle('Actors');
+          for await (const entry of actDir.values()) {
+            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
+              const base = entry.name.replace(/\.[^/.]+$/, '').trim();
+              const subMatch = base.match(/^(.+)_([1-4])$/);
+              if (subMatch) {
+                const key = subMatch[1].trim().toLowerCase();
+                if (!actorPhotoHandles[key]) actorPhotoHandles[key] = { main: null, subs: [] };
+                actorPhotoHandles[key].subs[parseInt(subMatch[2], 10) - 1] = entry;
+              } else {
+                const key = base.toLowerCase();
+                if (!actorPhotoHandles[key]) actorPhotoHandles[key] = { main: null, subs: [] };
+                actorPhotoHandles[key].main = entry;
+              }
+            }
+          }
+        } catch (e) {}
+
+        tagPhotoHandles = {};
+        try {
+          const tagDir = await rootHandle.getDirectoryHandle('Tags');
+          for await (const entry of tagDir.values()) {
+            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
+              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+              tagPhotoHandles[base] = entry;
+            }
+          }
+        } catch (e) {}
         try {
           const avDir = await rootHandle.getDirectoryHandle('Avatars');
           for await (const entry of avDir.values()) {
@@ -695,7 +877,7 @@
         } catch (e) {}
 
         const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews'];
-        async function walkVideos(dir, parentFolder = '') {
+                async function walkVideos(dir, parentFolder = '', isShort = false) {
           for await (const entry of dir.values()) {
             if (entry.kind === 'file') {
               const lower = entry.name.toLowerCase();
@@ -704,20 +886,22 @@
                   fileName: entry.name,
                   baseName: entry.name.replace(/\.[^/.]+$/, ''),
                   folderChannel: parentFolder || 'Kho Phim',
+                  isShortFolder: isShort,
                   handle: entry
                 });
               }
             } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
-              const nextChannel = (entry.name.toLowerCase() === 'videos') ? parentFolder : entry.name;
-              await walkVideos(entry, nextChannel);
+              const dirLow = entry.name.toLowerCase();
+              const nextChannel = (dirLow === 'videos' || dirLow === 'shorts') ? parentFolder : entry.name;
+              await walkVideos(entry, nextChannel, isShort || dirLow === 'shorts');
             }
           }
         }
         await walkVideos(rootHandle);
-
         // Lưu lại bản đồ thư mục vào IndexedDB cho các lần mở sau
-        await dbPut('cache', {
-          videoFiles, thumbMap, previewMap, csvMap, avatarHandles, actorProfiles, actorAliasMap
+                await dbPut('cache', {
+          videoFiles, thumbMap, previewMap, csvMap, avatarHandles,
+          actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
         }, 'workspaceData');
       }
 
@@ -763,6 +947,7 @@
           genres: splitMultiTags(row.the_loai),
           desc: row.mo_ta || '',
           duration: parseDurationStr(row.thoi_luong) || saved.duration || 0,
+          isShort: !!vf.isShortFolder || ((parseDurationStr(row.thoi_luong) || saved.duration || 0) > 0 && (parseDurationStr(row.thoi_luong) || saved.duration || 0) < 60),
           progress: saved.progress || 0,
           liked: !!saved.liked,
           thumbUrl: thumbUrl,
@@ -813,7 +998,19 @@
         aliases.forEach(al => { actorAliasMap[al.toLowerCase()] = mainName; });
       }
     }
-
+    function parseTagsCSV(text) {
+      const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+      if (lines.length < 2) return;
+      const headers = parseCSVLine(lines[0]).map(h => h.trim().toLowerCase());
+      for (let i = 1; i < lines.length; i++) {
+        const cols = parseCSVLine(lines[i]);
+        const row = {};
+        headers.forEach((h, idx) => { row[h] = (cols[idx] || '').trim(); });
+        const tName = row.ten_tag || row.tag || row.the_loai;
+        if (!tName) continue;
+        tagProfiles[tName.toLowerCase()] = { name: tName, bio: row.mo_ta || '' };
+      }
+    }
     function resolveActorName(rawName) {
       const low = rawName.toLowerCase();
       if (actorAliasMap[low]) return actorAliasMap[low];
@@ -921,51 +1118,197 @@
     let renderedCount = 0;
     let lastRenderedChannelGroup = null;
     let gridObserver = null;
+    function createLazyImgFromHandle(handle, className, fallbackText) {
+      const wrap = document.createElement('div');
+      wrap.className = className;
+      wrap.textContent = fallbackText;
+      if (handle) {
+        handle.getFile().then(f => {
+          const img = document.createElement('img');
+          img.className = className;
+          img.src = URL.createObjectURL(f);
+          img.draggable = false;
+          wrap.replaceWith(img);
+        }).catch(() => {});
+      }
+      return wrap;
+    }
 
-        function renderHome() {
-      const q = searchQuery.toLowerCase().trim();
+    function buildActorWikiCard(canonicalName, showFilterBtn = true) {
+      const prof = actorProfiles[canonicalName] || { name: canonicalName, aliases: [], country: '', birth: '', bio: '' };
+      const photos = actorPhotoHandles[canonicalName.toLowerCase()] || { main: null, subs: [] };
+      const validSubs = (photos.subs || []).filter(Boolean);
+      const filmCount = allVideos.filter(v => v.actors.includes(canonicalName)).length;
 
-      // 1. Dải ngang Video Mới (Chỉ hiện ở trang chủ Tất cả, hiển thị 4 thẻ/khung, trượt để xem thêm)
-      const newSec = document.getElementById('newSection');
-      const newRow = document.getElementById('newRow');
-      const allNewVideos = allVideos.filter(v => v.progress === 0);
+      const card = document.createElement('div');
+      card.className = 'wiki-card actor-layout';
 
-      if (allNewVideos.length && activeChannel === 'ALL' && !q) {
-        newSec.style.display = 'block';
-        document.getElementById('seeAllNewBtn').textContent = `Xem tất cả (${allNewVideos.length})`;
-        newRow.innerHTML = '';
+      // Cột trái: Ảnh đại diện lớn
+      const leftCol = document.createElement('div');
+      leftCol.className = 'wiki-left-actor';
+      const mainVisual = createLazyImgFromHandle(photos.main, 'wiki-main-img', canonicalName.charAt(0).toUpperCase());
+      leftCol.appendChild(mainVisual);
 
-        // Lấy tối đa 20 video mới nhất để trượt ngang (nhấn Xem tất cả để xem toàn bộ)
-        allNewVideos.slice(0, 20).forEach(vid => {
-          const item = document.createElement('div');
-          item.className = 'new-card';
-          item.innerHTML = `
-            <div class="thumb-wrap">
-              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
-              <span class="new-badge">NEW</span>
-              <span class="duration-badge">${formatTime(vid.duration)}</span>
-            </div>
-            <div class="yt-title">${escapeHtml(vid.title)}</div>
-            <div class="yt-channel" style="margin-top:-2px;">${escapeHtml(vid.channel)}</div>
-          `;
-          if (!vid.thumbUrl && vid.thumbHandle) {
-            vid.thumbHandle.getFile().then(f => {
-              vid.thumbUrl = URL.createObjectURL(f);
-              const imgEl = item.querySelector('img');
-              if (imgEl) imgEl.src = vid.thumbUrl;
-            }).catch(() => {});
-          }
-          item.onclick = () => openWatchPage(vid, allNewVideos);
-          newRow.appendChild(item);
+      // Cột phải: Thông tin + 4 ảnh nhỏ + Mô tả
+      const rightCol = document.createElement('div');
+      rightCol.className = 'wiki-right-col';
+
+      const metaParts = [prof.country, prof.birth ? `Năm sinh: ${prof.birth}` : '', `${filmCount} video`].filter(Boolean).join(' • ');
+      rightCol.innerHTML = `
+        <div class="wiki-title-row">
+          <div>
+            <div class="wiki-name">👤 ${escapeHtml(canonicalName)}</div>
+            ${prof.aliases.length ? `<div class="wiki-aliases">Tên khác: ${escapeHtml(prof.aliases.join(', '))}</div>` : ''}
+            <div class="wiki-meta">${escapeHtml(metaParts)}</div>
+          </div>
+          ${showFilterBtn ? `<button class="primary" onclick="filterByKeyword('${escapeAttr(canonicalName)}')">▶ Xem ${filmCount} phim</button>` : ''}
+        </div>
+      `;
+
+      if (validSubs.length > 0) {
+        const subGrid = document.createElement('div');
+        subGrid.className = 'wiki-sub-grid';
+        validSubs.forEach(subHandle => {
+          const subEl = createLazyImgFromHandle(subHandle, 'wiki-sub-img', '+');
+          subEl.onclick = () => {
+            // Chạm ảnh nhỏ để hoán đổi xem trên khung ảnh lớn bên trái
+            const curLeft = leftCol.firstElementChild;
+            if (curLeft && curLeft.tagName === 'IMG' && subEl.tagName === 'IMG') {
+              const tmp = curLeft.src;
+              curLeft.src = subEl.src;
+              subEl.src = tmp;
+            }
+          };
+          subGrid.appendChild(subEl);
         });
-      } else {
-        newSec.style.display = 'none';
+        rightCol.appendChild(subGrid);
       }
 
-      // 2. Dải ngang Tiếp tục xem
+      if (prof.bio) {
+        const bioEl = document.createElement('div');
+        bioEl.className = 'wiki-bio';
+        bioEl.textContent = prof.bio;
+        rightCol.appendChild(bioEl);
+      }
+
+      card.appendChild(leftCol);
+      card.appendChild(rightCol);
+      return card;
+    }
+
+    function buildTagWikiCard(tagName, showFilterBtn = true) {
+      const low = tagName.toLowerCase();
+      const prof = tagProfiles[low] || { name: tagName, bio: '' };
+      const photoHandle = tagPhotoHandles[low] || null;
+      const filmCount = allVideos.filter(v => v.genres.some(g => g.toLowerCase() === low)).length;
+
+      const card = document.createElement('div');
+      card.className = 'wiki-card tag-layout';
+
+      const leftCol = document.createElement('div');
+      leftCol.className = 'wiki-left-tag';
+      leftCol.appendChild(createLazyImgFromHandle(photoHandle, 'wiki-tag-img', `#${tagName.charAt(0).toUpperCase()}`));
+
+      const rightCol = document.createElement('div');
+      rightCol.className = 'wiki-right-col';
+      rightCol.innerHTML = `
+        <div class="wiki-title-row">
+          <div>
+            <div class="wiki-name">#${escapeHtml(prof.name)}</div>
+            <div class="wiki-meta">${filmCount} video gắn chủ đề này</div>
+          </div>
+          ${showFilterBtn ? `<button class="primary" onclick="filterByKeyword('${escapeAttr(prof.name)}')">▶ Xem ${filmCount} phim</button>` : ''}
+        </div>
+        <div class="wiki-bio">${escapeHtml(prof.bio || 'Chưa có mô tả chi tiết trong tệp tags.csv.')}</div>
+      `;
+
+      card.appendChild(leftCol);
+      card.appendChild(rightCol);
+      return card;
+    }
+
+    function filterByKeyword(kw) {
+      activeChannel = 'ALL';
+      searchQuery = kw;
+      document.getElementById('searchInput').value = kw;
+      renderChannelBar();
+      renderHome();
+    }
+            function renderHome() {
+      const q = searchQuery.toLowerCase().trim();
+      const libBar = document.getElementById('libHeaderBar');
+      const wikiBox = document.getElementById('wikiContainer');
+      const grid = document.getElementById('videoGrid');
+
+      libBar.classList.remove('open');
+      wikiBox.innerHTML = '';
+      grid.style.display = 'grid';
+
+      // 1. Chế độ Thư viện trực quan (Diễn viên & Chủ đề Tag)
+      if (activeChannel === 'LIBRARY') {
+        document.getElementById('cwSection').style.display = 'none';
+        document.getElementById('newSection').style.display = 'none';
+        document.getElementById('shortsSection').style.display = 'none';
+        grid.style.display = 'none';
+        libBar.classList.add('open');
+
+        if (libSubTab === 'ACTORS') {
+          const allActorNames = [...new Set([
+            ...Object.keys(actorProfiles),
+            ...allVideos.flatMap(v => v.actors)
+          ])].sort((a, b) => a.localeCompare(b));
+
+          const filteredActors = q
+            ? allActorNames.filter(name => {
+                if (name.toLowerCase().includes(q)) return true;
+                const prof = actorProfiles[name];
+                return prof && prof.aliases.some(al => al.toLowerCase().includes(q));
+              })
+            : allActorNames;
+
+          if (!filteredActors.length) {
+            wikiBox.innerHTML = '<div style="text-align:center;padding:40px;color:#aaa;">Không tìm thấy diễn viên nào khớp từ khóa.</div>';
+            return;
+          }
+          filteredActors.forEach(name => wikiBox.appendChild(buildActorWikiCard(name, true)));
+        } else {
+          const allTagNames = [...new Set([
+            ...Object.values(tagProfiles).map(t => t.name),
+            ...allVideos.flatMap(v => v.genres)
+          ])].sort((a, b) => a.localeCompare(b));
+
+          const filteredTags = q
+            ? allTagNames.filter(t => t.toLowerCase().includes(q))
+            : allTagNames;
+
+          if (!filteredTags.length) {
+            wikiBox.innerHTML = '<div style="text-align:center;padding:40px;color:#aaa;">Không tìm thấy chủ đề (Tag) nào khớp từ khóa.</div>';
+            return;
+          }
+          filteredTags.forEach(t => wikiBox.appendChild(buildTagWikiCard(t, true)));
+        }
+        return;
+      }
+
+      // 2. Nếu đang tìm kiếm: Tự động hiện thẻ Wiki 2 cột ở đầu trang nếu khớp Diễn viên hoặc Tag
+      if (q) {
+        const matchedActor = actorAliasMap[q] || Object.keys(actorProfiles).find(k => k.toLowerCase() === q) ||
+                             allVideos.flatMap(v => v.actors).find(a => a.toLowerCase() === q);
+        if (matchedActor) {
+          wikiBox.appendChild(buildActorWikiCard(matchedActor, false));
+        } else {
+          const matchedTagObj = tagProfiles[q];
+          const matchedTagName = matchedTagObj ? matchedTagObj.name : allVideos.flatMap(v => v.genres).find(g => g.toLowerCase() === q);
+          if (matchedTagName) {
+            wikiBox.appendChild(buildTagWikiCard(matchedTagName, false));
+          }
+        }
+      }
+
+      // 3. Dải ngang Tiếp tục xem
       const cwSec = document.getElementById('cwSection');
       const cwRow = document.getElementById('cwRow');
-      const inProgress = allVideos.filter(v => v.duration > 0 && v.progress > 3 && (v.progress / v.duration) < 0.9);
+      const inProgress = allVideos.filter(v => !v.isShort && v.duration > 0 && v.progress > 3 && (v.progress / v.duration) < 0.9);
       if (inProgress.length && activeChannel === 'ALL' && !q) {
         cwSec.style.display = 'block';
         cwRow.innerHTML = '';
@@ -995,29 +1338,99 @@
         cwSec.style.display = 'none';
       }
 
-      // 3. Lọc danh sách chính bên dưới (Giữ nguyên video mới bên trong từng Kênh)
+      // 4. Dải ngang Video Mới
+      const newSec = document.getElementById('newSection');
+      const newRow = document.getElementById('newRow');
+      const allNewVideos = allVideos.filter(v => !v.isShort && v.progress === 0);
+
+      if (allNewVideos.length && activeChannel === 'ALL' && !q) {
+        newSec.style.display = 'block';
+        document.getElementById('seeAllNewBtn').textContent = `Xem tất cả (${allNewVideos.length})`;
+        newRow.innerHTML = '';
+
+        allNewVideos.slice(0, 20).forEach(vid => {
+          const item = document.createElement('div');
+          item.className = 'new-card';
+          item.innerHTML = `
+            <div class="thumb-wrap">
+              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+              <span class="new-badge">NEW</span>
+              <span class="duration-badge">${formatTime(vid.duration)}</span>
+            </div>
+            <div class="yt-title">${escapeHtml(vid.title)}</div>
+            <div class="yt-channel" style="margin-top:-2px;">${escapeHtml(vid.channel)}</div>
+          `;
+          if (!vid.thumbUrl && vid.thumbHandle) {
+            vid.thumbHandle.getFile().then(f => {
+              vid.thumbUrl = URL.createObjectURL(f);
+              const imgEl = item.querySelector('img');
+              if (imgEl) imgEl.src = vid.thumbUrl;
+            }).catch(() => {});
+          }
+          item.onclick = () => openWatchPage(vid, allNewVideos);
+          newRow.appendChild(item);
+        });
+      } else {
+        newSec.style.display = 'none';
+      }
+
+      // 5. Dải ngang Shorts
+      const shortsSec = document.getElementById('shortsSection');
+      const shortsRow = document.getElementById('shortsRow');
+      const allShorts = allVideos.filter(v => v.isShort);
+
+      if (allShorts.length && activeChannel === 'ALL' && !q) {
+        shortsSec.style.display = 'block';
+        document.getElementById('seeAllShortsBtn').textContent = `Xem tất cả (${allShorts.length})`;
+        shortsRow.innerHTML = '';
+
+        allShorts.slice(0, 20).forEach((vid, idx) => {
+          const item = document.createElement('div');
+          item.className = 'short-card';
+          item.innerHTML = `
+            <div class="short-thumb-wrap">
+              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+              ${vid.progress === 0 ? `<span class="new-badge">NEW</span>` : ''}
+              <span class="duration-badge">${formatTime(vid.duration)}</span>
+            </div>
+            <div class="yt-title" style="font-size:0.84rem;">${escapeHtml(vid.title)}</div>
+          `;
+          if (!vid.thumbUrl && vid.thumbHandle) {
+            vid.thumbHandle.getFile().then(f => {
+              vid.thumbUrl = URL.createObjectURL(f);
+              const imgEl = item.querySelector('img');
+              if (imgEl) imgEl.src = vid.thumbUrl;
+            }).catch(() => {});
+          }
+          item.onclick = () => openShortsPlayer(allShorts, idx);
+          shortsRow.appendChild(item);
+        });
+      } else {
+        shortsSec.style.display = 'none';
+      }
+
+      // 6. Lưới danh sách chính bên dưới
+      if (activeChannel === 'SHORTS') {
+        grid.classList.add('shorts-mode');
+      } else {
+        grid.classList.remove('shorts-mode');
+      }
+
       let list = allVideos.filter(v => {
+        if (activeChannel === 'SHORTS') {
+          if (!v.isShort) return false;
+        } else if (activeChannel === 'ALL' && !q) {
+          if (v.isShort) return false;
+        }
         if (activeChannel === 'NEW' && v.progress !== 0) return false;
         if (activeChannel === 'FAV' && !v.liked) return false;
-        if (activeChannel !== 'ALL' && activeChannel !== 'NEW' && activeChannel !== 'FAV' && v.channel !== activeChannel) return false;
+        if (activeChannel !== 'ALL' && activeChannel !== 'NEW' && activeChannel !== 'SHORTS' && activeChannel !== 'FAV' && v.channel !== activeChannel) return false;
         if (!q) return true;
-        const matchActorAlias = v.actors.some(a => {
-          if (a.toLowerCase().includes(q)) return true;
-          const prof = actorProfiles[a];
-          return prof && prof.aliases.some(al => al.toLowerCase().includes(q));
-        });
-        return v.title.toLowerCase().includes(q) ||
-          v.channel.toLowerCase().includes(q) ||
-          v.series.toLowerCase().includes(q) ||
-          v.director.toLowerCase().includes(q) ||
-          v.country.toLowerCase().includes(q) ||
-          v.year.toLowerCase().includes(q) ||
-          v.genres.some(g => g.toLowerCase().includes(q)) ||
-          v.rawActorsLower.some(ra => ra.includes(q)) ||
-          matchActorAlias;
+        const cleanQ = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+        return v.searchIndex ? (v.searchIndex.includes(q) || v.searchIndex.includes(cleanQ)) : v.title.toLowerCase().includes(q);
       });
 
-            list.sort((a, b) => {
+      list.sort((a, b) => {
         if (sortMode === 'dur_desc') {
           const aNew = a.progress === 0 ? 0 : 1;
           const bNew = b.progress === 0 ? 0 : 1;
@@ -1030,7 +1443,6 @@
           if (aNew !== bNew) return aNew - bNew;
           return (a.duration || 0) - (b.duration || 0);
         }
-        // Mặc định (Gom theo Kênh): Gom nhóm theo tên Kênh trước -> Bên trong mỗi Kênh đẩy video NEW lên đầu
         const chCmp = a.channel.localeCompare(b.channel, undefined, { numeric: true });
         if (chCmp !== 0) return chCmp;
 
@@ -1040,21 +1452,19 @@
 
         return a.title.localeCompare(b.title, undefined, { numeric: true });
       });
+
       currentFilteredList = list;
       renderedCount = 0;
       lastRenderedChannelGroup = null;
-
-      const grid = document.getElementById('videoGrid');
       grid.innerHTML = '';
 
       if (gridObserver) gridObserver.disconnect();
       appendNextBatch();
     }
-
     let activePreviewThumb = null;
 
     function appendNextBatch() {
-      const grid = document.getElementById('videoGrid');
+            const grid = document.getElementById('videoGrid');
       const oldSentinel = document.getElementById('scrollSentinel');
       if (oldSentinel) oldSentinel.remove();
 
@@ -1064,8 +1474,9 @@
       const frag = document.createDocumentFragment();
       const showGroupHeaders = (sortMode === 'channel' && activeChannel === 'ALL' && !searchQuery.trim());
 
-      nextSlice.forEach(vid => {
-               // Chèn thanh tiêu đề Kênh khi đang ở chế độ Gom theo Kênh
+      nextSlice.forEach((vid, sliceIdx) => {
+        const globalIdx = renderedCount + sliceIdx;
+
         if (showGroupHeaders) {
           if (vid.channel !== lastRenderedChannelGroup) {
             lastRenderedChannelGroup = vid.channel;
@@ -1094,13 +1505,16 @@
           ? `<img class="yt-avatar" src="${av}" alt="" draggable="false">`
           : `<div class="yt-avatar">${escapeHtml(vid.channel.charAt(0).toUpperCase())}</div>`;
 
+        // Nếu là Shorts -> dùng khung đứng 9:16 (short-thumb-wrap), ngược lại dùng khung ngang 16:9 (thumb-wrap)
+        const wrapClass = vid.isShort ? 'short-thumb-wrap' : 'thumb-wrap';
+
         card.innerHTML = `
-          <div class="thumb-wrap">
+          <div class="${wrapClass}">
             <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
             <div class="select-check">✓</div>
             ${isNew ? `<span class="new-badge">NEW</span>` : ''}
             <span class="duration-badge">${formatTime(vid.duration)}</span>
-            <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
+            ${vid.isShort ? '' : `<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>`}
           </div>
           <div class="yt-meta">
             ${avatarHtml}
@@ -1114,12 +1528,12 @@
         if (!vid.thumbUrl && vid.thumbHandle) {
           vid.thumbHandle.getFile().then(f => {
             vid.thumbUrl = URL.createObjectURL(f);
-            const imgEl = card.querySelector('.thumb-wrap img');
+            const imgEl = card.querySelector(`.${wrapClass} img`);
             if (imgEl) imgEl.src = vid.thumbUrl;
           }).catch(() => {});
         }
 
-        // Nhấn giữ 450ms (cả cảm ứng lẫn chuột) để bật chế độ chọn nhiều
+        // Nhấn giữ 450ms để bật chế độ chọn nhiều
         let holdSelectTimer = null;
         let justTriggeredHold = false;
 
@@ -1155,10 +1569,17 @@
           }
         };
 
-        const thumbWrap = card.querySelector('.thumb-wrap');
+        const thumbWrap = card.querySelector(`.${wrapClass}`);
         thumbWrap.onclick = (e) => {
           if (isSelectMode || justTriggeredHold) return;
           e.stopPropagation();
+          if (vid.isShort) {
+            // Nếu là Shorts -> chạm vào ảnh bìa mở thẳng trình phát Shorts
+            const shortList = currentFilteredList.filter(v => v.isShort);
+            const sIdx = shortList.findIndex(v => v.fileName === vid.fileName);
+            openShortsPlayer(shortList, Math.max(0, sIdx));
+            return;
+          }
           if (activePreviewThumb === thumbWrap) {
             stopActivePreview();
           } else {
@@ -1176,7 +1597,13 @@
         card.querySelector('.yt-meta').onclick = () => {
           if (isSelectMode || justTriggeredHold) return;
           stopActivePreview();
-          openWatchPage(vid);
+          if (vid.isShort) {
+            const shortList = currentFilteredList.filter(v => v.isShort);
+            const sIdx = shortList.findIndex(v => v.fileName === vid.fileName);
+            openShortsPlayer(shortList, Math.max(0, sIdx));
+          } else {
+            openWatchPage(vid);
+          }
         };
 
         frag.appendChild(card);
@@ -1206,6 +1633,7 @@
     let previewInterval = null, previewUrl = null;
 
     async function runPreviewOnElement(container, vid) {
+            if (vid && vid.isShort) return;
       stopActivePreview();
       activePreviewThumb = container;
 
@@ -2259,13 +2687,125 @@
     enableMouseHorizontalScroll(document.getElementById('cwRow'));
     document.getElementById('seeAllNewBtn').onclick = () => setChannel('NEW');
 enableMouseHorizontalScroll(document.getElementById('newRow'));
+        document.getElementById('seeAllShortsBtn').onclick = () => setChannel('SHORTS');
+    enableMouseHorizontalScroll(document.getElementById('shortsRow'));
+
+    // --- Trình phát lướt dọc Shorts (#shortsPage - Tự nhận diện khung ngang/dọc) ---
+    const shortsPage = document.getElementById('shortsPage');
+    const shortsStage = document.getElementById('shortsStage');
+    const shortsVideo = document.getElementById('shortsVideo');
+    let shortsPlaylist = [], currentShortIdx = 0, shortsUrl = null;
+
+    async function openShortsPlayer(list, startIndex = 0) {
+      if (!list || !list.length) return;
+      isWatchingNow = true;
+      shortsPlaylist = list;
+      currentShortIdx = Math.max(0, Math.min(list.length - 1, startIndex));
+      shortsPage.classList.add('open');
+      await playShortAtIndex(currentShortIdx);
+    }
+
+    async function playShortAtIndex(idx) {
+      currentShortIdx = idx;
+      const vid = shortsPlaylist[idx];
+      document.getElementById('shortsCounter').textContent = `${idx + 1} / ${shortsPlaylist.length}`;
+      document.getElementById('shortsChannel').textContent = `@${vid.channel}`;
+      document.getElementById('shortsTitle').textContent = vid.title;
+      document.getElementById('shortsChannel').onclick = () => { closeShortsPlayer(); setChannel(vid.channel); };
+
+      const favBtn = document.getElementById('shortsFavBtn');
+      favBtn.textContent = vid.liked ? '❤️' : '🤍';
+      favBtn.onclick = async () => {
+        vid.liked = !vid.liked;
+        favBtn.textContent = vid.liked ? '❤️' : '🤍';
+        await saveVideoState(vid);
+      };
+
+      const muteBtnS = document.getElementById('shortsMuteBtn');
+      shortsVideo.muted = isUserMuted;
+      muteBtnS.textContent = isUserMuted ? '🔇' : '🔊';
+      muteBtnS.onclick = () => {
+        isUserMuted = !isUserMuted;
+        shortsVideo.muted = isUserMuted;
+        muteBtnS.textContent = isUserMuted ? '🔇' : '🔊';
+        localStorage.setItem('mytube_muted', isUserMuted);
+      };
+
+      shortsVideo.pause();
+      shortsVideo.removeAttribute('src');
+      shortsVideo.load();
+      if (shortsUrl) { URL.revokeObjectURL(shortsUrl); shortsUrl = null; }
+      shortsStage.classList.remove('landscape-short');
+
+      try {
+        const file = await vid.fileHandle.getFile();
+        shortsUrl = URL.createObjectURL(file);
+        shortsVideo.src = shortsUrl;
+        shortsVideo.onloadedmetadata = () => {
+          // Nếu là clip ngắn khung ngang (16:9) -> tự mở rộng khung chứa trên màn hình ngang
+          if (shortsVideo.videoWidth > shortsVideo.videoHeight) {
+            shortsStage.classList.add('landscape-short');
+          }
+          if (vid.progress === 0) { vid.progress = 1; saveVideoState(vid); }
+          shortsVideo.play().catch(() => {});
+        };
+      } catch (e) {}
+    }
+
+    function closeShortsPlayer() {
+      isWatchingNow = false;
+      shortsVideo.pause();
+      shortsVideo.removeAttribute('src');
+      shortsVideo.load();
+      if (shortsUrl) { URL.revokeObjectURL(shortsUrl); shortsUrl = null; }
+      shortsPage.classList.remove('open');
+      renderHome();
+    }
+
+    document.getElementById('closeShortsBtn').onclick = closeShortsPlayer;
+    document.getElementById('shortsPrevBtn').onclick = () => {
+      if (currentShortIdx > 0) playShortAtIndex(currentShortIdx - 1);
+    };
+    document.getElementById('shortsNextBtn').onclick = () => {
+      if (currentShortIdx < shortsPlaylist.length - 1) playShortAtIndex(currentShortIdx + 1);
+    };
+
+    // Vuốt dọc lên/xuống hoặc lăn chuột để chuyển Shorts
+    let shortTouchY = 0;
+    shortsStage.addEventListener('touchstart', (e) => {
+      if (e.target.closest('button')) return;
+      shortTouchY = e.touches[0].clientY;
+    }, { passive: true });
+    shortsStage.addEventListener('touchend', (e) => {
+      if (e.target.closest('button')) return;
+      const dy = e.changedTouches[0].clientY - shortTouchY;
+      if (dy < -45 && currentShortIdx < shortsPlaylist.length - 1) playShortAtIndex(currentShortIdx + 1);
+      else if (dy > 45 && currentShortIdx > 0) playShortAtIndex(currentShortIdx - 1);
+      else shortsVideo.paused ? shortsVideo.play() : shortsVideo.pause();
+    });
+    shortsStage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.deltaY > 15 && currentShortIdx < shortsPlaylist.length - 1) playShortAtIndex(currentShortIdx + 1);
+      else if (e.deltaY < -15 && currentShortIdx > 0) playShortAtIndex(currentShortIdx - 1);
+    }, { passive: false });
     const autoPlayToggle = document.getElementById('autoPlayToggle');
     const autoPlayRelToggle = document.getElementById('autoPlayRelToggle');
     autoPlayToggle.onchange = () => { autoPlayRelToggle.checked = autoPlayToggle.checked; };
     autoPlayRelToggle.onchange = () => { autoPlayToggle.checked = autoPlayRelToggle.checked; };
+        document.getElementById('libTabActors').onclick = () => {
+      libSubTab = 'ACTORS';
+      document.getElementById('libTabActors').classList.add('active');
+      document.getElementById('libTabTags').classList.remove('active');
+      renderHome();
+    };
+    document.getElementById('libTabTags').onclick = () => {
+      libSubTab = 'TAGS';
+      document.getElementById('libTabTags').classList.add('active');
+      document.getElementById('libTabActors').classList.remove('active');
+      renderHome();
+    };
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
     initDB().then(restoreLastDirectory);
   </script>
 </body>
 </html>
-
