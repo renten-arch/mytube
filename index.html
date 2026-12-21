@@ -349,10 +349,29 @@
     body.cols-2 .new-card { width: calc(50% - 6px) !important; }
     body.cols-3 .new-card { width: calc(33.333% - 8px) !important; }
     body.cols-4 .new-card { width: calc(25% - 9px) !important; }
+        /* --- Menu tùy chọn ⋮ gọn gàng --- */
+    .more-menu-wrap { position: relative; flex-shrink: 0; }
+    .more-menu-dropdown {
+      position: absolute; top: calc(100% + 8px); right: 0; z-index: 80;
+      background: #242424; border: 1px solid #383838; border-radius: 12px;
+      padding: 8px; min-width: 205px; box-shadow: 0 8px 24px rgba(0,0,0,0.75);
+      display: none; flex-direction: column; gap: 6px;
+    }
+    .more-menu-dropdown.open { display: flex; }
+    .menu-item-btn {
+      width: 100%; text-align: left; background: transparent; color: var(--text);
+      padding: 9px 12px; border-radius: 8px; font-size: 0.85rem; font-weight: 500;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .menu-item-btn:hover { background: #333; }
+    .menu-row-select {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 4px 8px 4px 12px; font-size: 0.85rem; color: var(--subtext);
+    }
+    .menu-row-select select { padding: 5px 8px; font-size: 0.8rem; border-radius: 8px; }
   </style>
 </head>
 <body>
-
   <header>
     <div class="logo" id="homeLogo">
       <span class="logo-icon">▶</span> MyTube
@@ -365,17 +384,24 @@
         <option value="dur_desc">Thời lượng: Dài → Ngắn</option>
         <option value="dur_asc">Thời lượng: Ngắn → Dài</option>
       </select>
-      <select id="gridColsSelect" title="Số cột hiển thị">
-        <option value="auto">Cột: Tự động</option>
-        <option value="2">2 cột</option>
-        <option value="3">3 cột</option>
-        <option value="4">4 cột</option>
-      </select>
-      <button id="rescanBtn" title="Quét lại ổ cứng khi có phim mới">🔄</button>
-      <button class="primary" id="pickDirBtn">📂 Mở kho</button>
+      <div class="more-menu-wrap">
+        <button id="moreMenuBtn" title="Tùy chọn khác" style="padding: 8px 12px; font-size: 1rem; line-height: 1;">⋮</button>
+        <div class="more-menu-dropdown" id="moreMenuDropdown">
+          <div class="menu-row-select">
+            <span>Số cột:</span>
+            <select id="gridColsSelect" title="Số cột hiển thị">
+              <option value="auto">Tự động</option>
+              <option value="2">2 cột</option>
+              <option value="3">3 cột</option>
+              <option value="4">4 cột</option>
+            </select>
+          </div>
+          <button class="menu-item-btn" id="rescanBtn">🔄 Quét lại ổ cứng</button>
+          <button class="menu-item-btn" id="pickDirBtn">📂 Mở kho thư mục khác</button>
+        </div>
+      </div>
     </div>
   </header>
-
   <div class="channel-bar" id="channelBar" style="display:none;"></div>
   <div class="section-block" id="cwSection" style="display:none;">
     <div class="section-title">Tiếp tục xem</div>
@@ -571,12 +597,33 @@
       }
     }
 
+        async function verifyDriveConnected(dirHandle) {
+      try {
+        // Thử đọc 1 mục đầu tiên trên ổ cứng vật lý để chắc chắn ổ đang cắm
+        for await (const _ of dirHandle.values()) {
+          break;
+        }
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
     async function requestSavedPermission() {
       const dirHandle = await dbGet('handles', 'rootDir');
       if (!dirHandle) return pickDirectory();
-      if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') await loadWorkspace(dirHandle);
+      try {
+        if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
+          const isConnected = await verifyDriveConnected(dirHandle);
+          if (!isConnected) {
+            alert('⚠️ Chưa cắm ổ cứng hoặc ổ cứng vừa bị ngắt kết nối! Vui lòng kiểm tra cáp USB OTG và thử lại.');
+            return;
+          }
+          await loadWorkspace(dirHandle);
+        }
+      } catch (err) {
+        alert('⚠️ Không thể truy cập thư mục kho phim. Vui lòng cắm lại ổ cứng hoặc chọn lại thư mục.');
+      }
     }
-
         async function loadWorkspace(rootHandle, forceRescan = false) {
       document.getElementById('emptyState').style.display = 'none';
       const grid = document.getElementById('videoGrid');
@@ -1399,7 +1446,7 @@
       const nextCand = getNextAutoplayVideo();
       nextEpBtn.style.display = nextCand ? 'inline-block' : 'none';
 
-      /      // 3. Nạp file video tối ưu cho HDD: Phát tức thì + Nạp ngầm vào RAM (<= 200MB) để tua mượt
+     // 3. Nạp file video tối ưu cho HDD: Phát tức thì + Nạp ngầm vào RAM (<= 200MB) để tua mượt
       try {
         const file = await vid.fileHandle.getFile();
         if (currentVid !== vid) return;
@@ -1453,7 +1500,7 @@
         document.getElementById('errorMsg').textContent = '⚠️ Không đọc được file video. Ổ cứng có thể vừa bị ngắt kết nối.';
         errorBox.style.display = 'flex';
       }
-    
+     }
     function renderRelatedVideos(cur) {
       const relBox = document.getElementById('relatedBox');
       const relItems = document.getElementById('relatedItems');
@@ -1778,41 +1825,42 @@
       overlayTimer = setTimeout(() => { if (!mainVideo.paused) playerOverlay.classList.add('hidden'); }, 3000);
     }
 
-        // 1. Lăn con lăn chuột (Wheel) -> Bắt chuẩn mọi loại chuột Bluetooth/USB trên Android
-    let wheelAccumDelta = 0;
+        // 1. Lăn con lăn chuột (Wheel) -> Tua trượt mượt tỷ lệ thuận với tốc độ lăn (giống kéo thanh cảm ứng)
+    let wheelAccumSec = 0;
     let wheelBaseTime = 0;
     let wheelCommitTimer = null;
     let lastWheelSeek = 0;
 
-    window.addEventListener('wheel', (e) => {
-      // Chỉ kích hoạt khi đang mở trang xem phim và không bị khóa chạm
+    function handleMouseWheelSeek(e) {
       if (!watchPage.classList.contains('open') || isTouchLocked) return;
-
-      // Nếu trỏ chuột đang nằm ở cột danh sách tập / gợi ý bên phải thì cho phép cuộn danh sách bình thường
-      if (e.target.closest('.watch-side-col')) return;
+      if (e.target && e.target.closest && (e.target.closest('.watch-side-col') || e.target.closest('#speedBtn'))) return;
 
       e.preventDefault();
+      e.stopPropagation();
 
-      // Lấy hướng lăn chuẩn xác từ mọi chuẩn trình duyệt / Android
       const rawDelta = e.deltaY !== 0 ? e.deltaY : (e.deltaX !== 0 ? e.deltaX : -(e.wheelDelta || 0));
-      if (rawDelta === 0) return;
+      if (!rawDelta) return;
 
       if (!wheelCommitTimer) {
         wheelBaseTime = mainVideo.currentTime;
-        wheelAccumDelta = 0;
+        wheelAccumSec = 0;
         isScrubbing = true;
       }
 
-      // Lăn lên (rawDelta < 0) = tiến +5s | Lăn xuống (rawDelta > 0) = lùi -5s
-      const step = rawDelta < 0 ? 5 : -5;
-      wheelAccumDelta += step;
+      // Chuẩn hóa giá trị delta (vì chuột trên Android thường gửi deltaY khoảng 20-100 mỗi khấc)
+      // Lăn lên (rawDelta < 0) = tua tới (+) | Lăn xuống (rawDelta > 0) = tua lùi (-)
+      const normalized = Math.sign(rawDelta) * Math.min(120, Math.abs(rawDelta));
+      const secDelta = -(normalized * 0.04); // Lăn nhẹ ~1-2s, lăn nhanh ~5-15s/nhịp
+      wheelAccumSec += secDelta;
 
-      const targetTime = Math.max(0, Math.min(mainVideo.duration || 0, wheelBaseTime + wheelAccumDelta));
+      const targetTime = Math.max(0, Math.min(mainVideo.duration || 0, wheelBaseTime + wheelAccumSec));
+      const roundedSec = Math.round(wheelAccumSec);
+
       seekSlider.value = targetTime;
       timeDisplay.textContent = `${formatTime(targetTime)} / ${formatTime(mainVideo.duration)}`;
-      showHud(`${wheelAccumDelta >= 0 ? '+' : ''}${wheelAccumDelta}s\n${formatTime(targetTime)}`);
+      showHud(`${roundedSec >= 0 ? '+' : ''}${roundedSec}s\n${formatTime(targetTime)}`);
 
-      if (Date.now() - lastWheelSeek > 110) {
+      if (Date.now() - lastWheelSeek > 140) {
         lastWheelSeek = Date.now();
         mainVideo.currentTime = targetTime;
       }
@@ -1822,20 +1870,12 @@
         mainVideo.currentTime = targetTime;
         isScrubbing = false;
         wheelCommitTimer = null;
-        wheelAccumDelta = 0;
+        wheelAccumSec = 0;
       }, 220);
-    }, { passive: false });
-        // 2. Nhấp đúp chuột trái (Double Click) -> Play / Pause (hoặc tắt khóa 2.0x nếu đang khóa)
-       // 2. Nhấp đúp chuột trái (Double Click) -> Play / Pause (hoặc tắt khóa tốc độ nếu đang khóa)
-    videoStage.addEventListener('dblclick', (e) => {
-      if (isTouchLocked || e.target.closest('button') || e.target.closest('input')) return;
-      e.preventDefault();
-      if (isSpeedLocked) {
-        unlockSpeed();
-      } else {
-        playPauseBtn.click();
-      }
-    });
+    }
+    document.addEventListener('wheel', handleMouseWheelSeek, { passive: false, capture: true });
+    videoStage.addEventListener('contextmenu', (e) => e.preventDefault());
+    videoStage.addEventListener('dragstart', (e) => e.preventDefault());
        // --- Touch Gestures: Vuốt ngang = Seek | Giữ = 2.0x -> Trượt ngang đổi nấc (1.25x-4.0x) -> Vuốt xuống khóa ---
     let touchStartX = 0, touchStartY = 0, touchStartTime = 0, holdStartX = 0;
     let gestureMode = 'NONE', swipeTargetTime = 0, lastTapTime = 0, holdTimer = null, lastSwipeSeek = 0;
@@ -2051,13 +2091,38 @@
     function escapeAttr(s) {
       return String(s).replace(/'/g, "\\'").replace(/"/g, '&quot;');
     }
+    // --- Xử lý Menu ⋮ & Kiểm tra ổ cứng ---
+    const moreMenuBtn = document.getElementById('moreMenuBtn');
+    const moreMenuDropdown = document.getElementById('moreMenuDropdown');
 
-    document.getElementById('pickDirBtn').onclick = pickDirectory;
-        document.getElementById('rescanBtn').onclick = async () => {
+    moreMenuBtn.onclick = (e) => {
+      e.stopPropagation();
+      moreMenuDropdown.classList.toggle('open');
+    };
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.more-menu-wrap')) {
+        moreMenuDropdown.classList.remove('open');
+      }
+    });
+
+    document.getElementById('pickDirBtn').onclick = () => {
+      moreMenuDropdown.classList.remove('open');
+      pickDirectory();
+    };
+    document.getElementById('rescanBtn').onclick = async () => {
+      moreMenuDropdown.classList.remove('open');
       const dirHandle = await dbGet('handles', 'rootDir');
       if (!dirHandle) return pickDirectory();
-      if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
-        await loadWorkspace(dirHandle, true);
+      try {
+        if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
+          if (!(await verifyDriveConnected(dirHandle))) {
+            alert('⚠️ Chưa cắm ổ cứng hoặc ổ cứng vừa bị ngắt kết nối! Vui lòng kiểm tra cáp USB OTG và thử lại.');
+            return;
+          }
+          await loadWorkspace(dirHandle, true);
+        }
+      } catch (err) {
+        alert('⚠️ Không thể truy cập ổ cứng. Vui lòng kiểm tra kết nối hoặc chọn lại thư mục.');
       }
     };
     document.getElementById('emptyPickBtn').onclick = pickDirectory;
