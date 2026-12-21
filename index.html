@@ -481,9 +481,12 @@
         <div id="playlistItems"></div>
       </div>
 
-      <div class="playlist-box" id="relatedBox" style="display:none;">
+        <div class="playlist-box" id="relatedBox" style="display:none;">
         <div class="playlist-header">
           <span>Video gợi ý</span>
+          <label style="font-size:0.8rem; font-weight:400; display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="autoPlayRelToggle" checked /> Tự động phát
+          </label>
         </div>
         <div id="relatedItems"></div>
       </div>
@@ -905,7 +908,7 @@
               if (imgEl) imgEl.src = vid.thumbUrl;
             }).catch(() => {});
           }
-          item.onclick = () => openWatchPage(vid);
+          item.onclick = () => openWatchPage(vid, allNewVideos);
           newRow.appendChild(item);
         });
       } else {
@@ -938,7 +941,7 @@
               if (imgEl) imgEl.src = vid.thumbUrl;
             }).catch(() => {});
           }
-          item.onclick = () => openWatchPage(vid);
+          item.onclick = () => openWatchPage(vid, inProgress);
           cwRow.appendChild(item);
         });
       } else {
@@ -1289,18 +1292,34 @@
     });
 
       checkHeadphoneAndAutoUnmute();
-    let currentVid = null, currentUrl = null, seriesList = [], lastSaveTime = 0, overlayTimer = null, hudTimer = null;
-    let resumeFileName = null;
+        let currentVid = null, currentUrl = null, seriesList = [], activeQueue = [], relatedTopList = [];
+    let lastSaveTime = 0, overlayTimer = null, hudTimer = null, resumeFileName = null;
 
-    async function openWatchPage(vid) {
+    function resetVideoElement() {
+      mainVideo.pause();
+      mainVideo.removeAttribute('src');
+      mainVideo.load(); // Ép trình duyệt xả sạch khung hình video cũ ngay lập tức, tránh đứng hình
+      if (currentUrl) {
+        URL.revokeObjectURL(currentUrl);
+        currentUrl = null;
+      }
+      seekSlider.value = 0;
+      timeDisplay.textContent = '00:00 / 00:00';
+    }
+
+    async function openWatchPage(vid, customQueue = null) {
       isWatchingNow = true;
       currentVid = vid;
+      if (customQueue !== null) {
+        activeQueue = customQueue;
+      }
+
+      resetVideoElement();
       unlockSpeed(true);
       setTouchLock(false);
       errorBox.style.display = 'none';
       document.getElementById('descBox').classList.remove('expanded');
 
-      // Mở giao diện ngay lập tức trong lúc nạp file video
       watchPage.classList.add('open');
       watchPage.scrollTop = 0;
       showOverlay();
@@ -1358,7 +1377,7 @@
           row.className = 'ep-item' + (ep.fileName === vid.fileName ? ' active' : '');
           row.innerHTML = `
             <div class="ep-thumb-wrap">
-              <img class="ep-thumb" src="${ep.thumbUrl || ''}" alt="">
+              <img class="ep-thumb" src="${ep.thumbUrl || ''}" alt="" loading="lazy">
               <span class="ep-dur">${formatTime(ep.duration)}</span>
             </div>
             <div class="ep-info">
@@ -1366,38 +1385,32 @@
               <div class="ep-sub">${escapeHtml(ep.channel)}</div>
             </div>
           `;
-          row.onclick = () => openWatchPage(ep);
+          row.onclick = () => openWatchPage(ep, seriesList);
           plItems.appendChild(row);
         });
-        const curIdx = seriesList.findIndex(v => v.fileName === vid.fileName);
-        nextEpBtn.style.display = (curIdx >= 0 && curIdx < seriesList.length - 1) ? 'inline-block' : 'none';
       } else {
         plBox.style.display = 'none';
-        nextEpBtn.style.display = 'none';
       }
 
-      // 2. Render danh sách Video gợi ý (Ưu tiên: Cùng Series > Cùng Kênh > Cùng Tag/Diễn viên)
+      // 2. Render danh sách Video gợi ý
       renderRelatedVideos(vid);
 
-          // 3. Nạp file video (Tự động nạp 100% vào RAM nếu file <= 600MB để tua tức thì)
+      // Hiện nút Tiếp nếu còn video trong Series, trong Hàng đợi (Mới/Tiếp tục xem), hoặc có Video gợi ý
+      const nextCand = getNextAutoplayVideo();
+      nextEpBtn.style.display = nextCand ? 'inline-block' : 'none';
+
+      /      // 3. Nạp file video tối ưu cho HDD: Phát tức thì + Nạp ngầm vào RAM (<= 200MB) để tua mượt
       try {
         const file = await vid.fileHandle.getFile();
-        if (currentUrl) URL.revokeObjectURL(currentUrl);
+        if (currentVid !== vid) return;
 
-        const RAM_LIMIT = 600 * 1024 * 1024; // 600MB
-        if (file.size <= RAM_LIMIT) {
-          showHud('⏳ Đang nạp vào RAM...');
-          const buf = await file.arrayBuffer();
-          const memBlob = new Blob([buf], { type: file.type || 'video/mp4' });
-          currentUrl = URL.createObjectURL(memBlob);
-        } else {
-          currentUrl = URL.createObjectURL(file);
-        }
-
+        // Luôn phát ngay lập tức từ luồng HDD (0.1s) để không bao giờ phải chờ đợi đầu vào
+        currentUrl = URL.createObjectURL(file);
         mainVideo.muted = isUserMuted;
         mainVideo.src = currentUrl;
 
         mainVideo.onloadedmetadata = () => {
+          if (currentVid !== vid) return;
           vid.duration = mainVideo.duration;
           seekSlider.max = mainVideo.duration;
           if (vid.progress > 1 && vid.progress < vid.duration - 5) {
@@ -1410,16 +1423,37 @@
               saveVideoState(vid);
             }
           }
+          checkHeadphoneAndAutoUnmute();
           mainVideo.play().catch(() => {});
           playPauseBtn.textContent = '⏸';
+
+          // Nếu video <= 200MB, âm thầm chép toàn bộ vào RAM trong lúc đang phát để sau vài giây tua mượt 0ms
+          const HDD_RAM_LIMIT = 200 * 1024 * 1024; // 200MB
+          if (file.size <= HDD_RAM_LIMIT) {
+            file.arrayBuffer().then(buf => {
+              if (currentVid !== vid || mainVideo.paused) return;
+              const curTime = mainVideo.currentTime;
+              const curRate = mainVideo.playbackRate;
+              const memBlob = new Blob([buf], { type: file.type || 'video/mp4' });
+              const newRamUrl = URL.createObjectURL(memBlob);
+
+              mainVideo.src = newRamUrl;
+              mainVideo.onloadedmetadata = () => {
+                mainVideo.currentTime = curTime;
+                mainVideo.playbackRate = curRate;
+                mainVideo.play().catch(() => {});
+                if (currentUrl) URL.revokeObjectURL(currentUrl);
+                currentUrl = newRamUrl;
+              };
+            }).catch(() => {});
+          }
         };
       } catch (e) {
         resumeFileName = vid.fileName;
         document.getElementById('errorMsg').textContent = '⚠️ Không đọc được file video. Ổ cứng có thể vừa bị ngắt kết nối.';
         errorBox.style.display = 'flex';
       }
-    }
-
+    
     function renderRelatedVideos(cur) {
       const relBox = document.getElementById('relatedBox');
       const relItems = document.getElementById('relatedItems');
@@ -1445,16 +1479,16 @@
       });
 
       scored.sort((a, b) => b.score - a.score);
-      const topList = scored.slice(0, 15);
+      relatedTopList = scored.slice(0, 15).map(item => item.vid);
 
-      if (!topList.length) {
+      if (!relatedTopList.length) {
         relBox.style.display = 'none';
         return;
       }
 
       relBox.style.display = 'block';
       relItems.innerHTML = '';
-      topList.forEach(({ vid }) => {
+      relatedTopList.forEach((vid) => {
         const row = document.createElement('div');
         row.className = 'ep-item';
         row.innerHTML = `
@@ -1474,18 +1508,16 @@
             if (imgEl) imgEl.src = vid.thumbUrl;
           }).catch(() => {});
         }
-        row.onclick = () => openWatchPage(vid);
+        row.onclick = () => openWatchPage(vid, []); // Mở từ gợi ý -> xóa hàng đợi cũ để chạy tiếp theo gợi ý mới
         relItems.appendChild(row);
       });
     }
-
     function filterFromWatch(keyword) {
       closeWatchPage();
       document.getElementById('searchInput').value = keyword;
       searchQuery = keyword;
       renderHome();
     }
-
     function updateFavBtnUI() {
       const btn = document.getElementById('watchFavBtn');
       if (!currentVid) return;
@@ -1505,11 +1537,37 @@
       document.getElementById('descBox').classList.toggle('expanded');
     };
 
+        function getNextAutoplayVideo() {
+      if (!currentVid) return null;
+
+      // Ưu tiên 1: Nếu đang xem Series có nhiều tập -> lấy tập tiếp theo
+      if (seriesList.length > 1) {
+        const sIdx = seriesList.findIndex(v => v.fileName === currentVid.fileName);
+        if (sIdx >= 0 && sIdx < seriesList.length - 1) {
+          return { vid: seriesList[sIdx + 1], keepQueue: true };
+        }
+      }
+
+      // Ưu tiên 2: Nếu đang xem theo danh sách (Tiếp tục xem / Video mới) -> lấy video kế tiếp trong danh sách đó
+      if (activeQueue.length > 1) {
+        const qIdx = activeQueue.findIndex(v => v.fileName === currentVid.fileName);
+        if (qIdx >= 0 && qIdx < activeQueue.length - 1) {
+          return { vid: activeQueue[qIdx + 1], keepQueue: true };
+        }
+      }
+
+      // Ưu tiên 3: Nếu đã hết tập cuối trong Series hoặc hết danh sách -> lấy video đầu tiên trong Video gợi ý
+      if (relatedTopList.length > 0) {
+        return { vid: relatedTopList[0], keepQueue: false };
+      }
+
+      return null;
+    }
+
     function playNextEpisode() {
-      if (seriesList.length <= 1 || !currentVid) return;
-      const idx = seriesList.findIndex(v => v.fileName === currentVid.fileName);
-      if (idx >= 0 && idx < seriesList.length - 1) {
-        openWatchPage(seriesList[idx + 1]);
+      const nextObj = getNextAutoplayVideo();
+      if (nextObj) {
+        openWatchPage(nextObj.vid, nextObj.keepQueue ? activeQueue : []);
       }
     }
 
@@ -1525,7 +1583,6 @@
         playPauseBtn.textContent = '▶';
       }
     };
-
     // --- Player Controls, Touch Lock, Landscape Fullscreen & Live Frame Scrubbing ---
     function closeWatchPage() {
       isWatchingNow = false;
@@ -2137,7 +2194,10 @@
     enableMouseHorizontalScroll(document.getElementById('cwRow'));
     document.getElementById('seeAllNewBtn').onclick = () => setChannel('NEW');
 enableMouseHorizontalScroll(document.getElementById('newRow'));
-
+    const autoPlayToggle = document.getElementById('autoPlayToggle');
+    const autoPlayRelToggle = document.getElementById('autoPlayRelToggle');
+    autoPlayToggle.onchange = () => { autoPlayRelToggle.checked = autoPlayToggle.checked; };
+    autoPlayRelToggle.onchange = () => { autoPlayToggle.checked = autoPlayRelToggle.checked; };
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
     initDB().then(restoreLastDirectory);
   </script>
