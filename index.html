@@ -1001,7 +1001,7 @@
           searchIndex: rawSearchBlob + ' ' + noAccentBlob,
           desc: row.mo_ta || '',
           duration: dur,
-          isShort: !!vf.isShortFolder || (dur > 0 && dur < 60),
+          isShort: !!vf.isShortFolder || (dur > 0 && dur <= 120),
           progress: saved.progress || 0,
           liked: !!saved.liked,
           thumbUrl: thumbUrl,
@@ -1154,6 +1154,8 @@
       const channels = [...new Set(allVideos.map(v => v.channel))].sort();
       let html = `<div class="ch-chip no-img ${activeChannel === 'ALL' ? 'active' : ''}" onclick="setChannel('ALL')">Tất cả</div>`;
       html += `<div class="ch-chip no-img ${activeChannel === 'NEW' ? 'active' : ''}" onclick="setChannel('NEW')">🆕 Mới</div>`;
+      html += `<div class="ch-chip no-img ${activeChannel === 'SHORTS' ? 'active' : ''}" onclick="setChannel('SHORTS')">📱 Shorts</div>`;
+      html += `<div class="ch-chip no-img ${activeChannel === 'LIBRARY' ? 'active' : ''}" onclick="setChannel('LIBRARY')">📚 Thư viện</div>`;
       html += `<div class="ch-chip no-img ${activeChannel === 'FAV' ? 'active' : ''}" onclick="setChannel('FAV')">❤️ Yêu thích</div>`;
       channels.forEach(ch => {
         const av = channelAvatars[ch.toLowerCase()];
