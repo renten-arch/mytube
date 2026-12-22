@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myfilm-launcher-v22';
+const CACHE_NAME = 'myfilm-launcher-v23';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
