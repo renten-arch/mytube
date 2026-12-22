@@ -1044,6 +1044,7 @@
       }
     }
 
+   
     async function resolveHandleByRelPath(rootHandle, relPath) {
       const parts = relPath.split('/').filter(Boolean);
       let cur = rootHandle;
@@ -1051,6 +1052,18 @@
         cur = await cur.getDirectoryHandle(parts[i]);
       }
       return await cur.getFileHandle(parts[parts.length - 1]);
+    }
+
+    // Hàm đọc tệp thông minh: Hỗ trợ cả FileSystemFileHandle thật lẫn chuỗi đường dẫn relPath từ JSON
+    async function readFileSmart(handleOrPath, customRoot = null) {
+      if (!handleOrPath) throw new Error('Thiếu tham chiếu tệp');
+      if (typeof handleOrPath === 'string') {
+        const root = customRoot || (await getActiveDirHandle());
+        if (!root) throw new Error('Chưa kết nối thư mục kho');
+        const fh = await resolveHandleByRelPath(root, handleOrPath);
+        return await fh.getFile();
+      }
+      return await handleOrPath.getFile();
     }
 
     async function exportManifestJsonToDrive(rootHandle, payload) {
@@ -1092,7 +1105,7 @@
         } catch (e) { return null; }
       };
 
-      // 1. CẬP NHẬT NHANH (manifest_index.json + 3 CSV)
+      // 1. CẬP NHẬT NHANH (manifest_index.json + 3 CSV) — Chỉ lưu chuỗi relPath thuần túy để IndexedDB clone được
       if (scanMode === 'FAST_SYNC') {
         badge.textContent = '⚡ Đang đồng bộ...';
         const [manifestText, actText, csvText, tagCsvText] = await Promise.all([
@@ -1123,54 +1136,53 @@
                 relPath: item.relPath,
                 handle: (existing && existing.relPath === item.relPath && existing.handle)
                   ? existing.handle
-                  : { getFile: async () => (await resolveHandleByRelPath(rootHandle, item.relPath)).getFile() }
+                  : item.relPath
               };
             });
 
             thumbMap = {};
             (idxData.thumbs || []).forEach(name => {
               const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              thumbMap[base] = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Thumbnails/${name}`)).getFile() };
+              thumbMap[base] = `Thumbnails/${name}`;
             });
 
             previewMap = {};
             (idxData.previews || []).forEach(name => {
               const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              previewMap[base] = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Previews/${name}`)).getFile() };
+              previewMap[base] = `Previews/${name}`;
             });
 
             avatarHandles = {};
             (idxData.avatars || []).forEach(name => {
               const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              avatarHandles[base] = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Avatars/${name}`)).getFile() };
+              avatarHandles[base] = `Avatars/${name}`;
             });
 
             actorPhotoHandles = {};
             (idxData.actors || []).forEach(name => {
               const base = name.replace(/\.[^/.]+$/, '').trim();
               const subM = base.match(/^(.+)_([1-4])$/);
-              const lazyH = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Actors/${name}`)).getFile() };
+              const relP = `Actors/${name}`;
               if (subM) {
                 const k = subM[1].trim().toLowerCase();
                 if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
-                actorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = lazyH;
+                actorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = relP;
               } else {
                 const k = base.toLowerCase();
                 if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
-                actorPhotoHandles[k].main = lazyH;
+                actorPhotoHandles[k].main = relP;
               }
             });
 
             tagPhotoHandles = {};
             (idxData.tags || []).forEach(name => {
               const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              tagPhotoHandles[base] = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Tags/${name}`)).getFile() };
+              tagPhotoHandles[base] = `Tags/${name}`;
             });
           } catch (e) {
-            alert('⚠️ Tệp manifest_index.json bị lỗi định dạng, hãy chạy Full Scan.');
+            alert('⚠️ Tệp manifest_index.json bị lỗi định dạng: ' + e.message);
           }
         } else {
-          // Chưa có manifest_index.json -> tự động kích hoạt Full Scan ngầm lần đầu
           runFullScanInBackground(rootHandle, wsKey);
           return;
         }
@@ -1181,7 +1193,6 @@
         }, wsKey);
         badge.textContent = badge.dataset.oldVer;
       }
-
       // 2. QUÉT RIÊNG THƯ MỤC TẠM _Moi_tu_android
       if (scanMode === 'ANDROID_INBOX') {
         badge.textContent = '📥 Đang quét mới...';
@@ -1219,9 +1230,8 @@
 
       await Promise.all(Object.entries(avatarHandles).map(async ([k, handle]) => {
         if (channelAvatars[k]) return;
-        try { channelAvatars[k] = URL.createObjectURL(await handle.getFile()); } catch (e) {}
+        try { channelAvatars[k] = URL.createObjectURL(await readFileSmart(handle, rootHandle)); } catch (e) {}
       }));
-
       const allSavedList = await dbGetAll('videos');
       const savedMap = {};
       for (const item of allSavedList) savedMap[item.fileName] = item;
@@ -1527,7 +1537,7 @@
           await new Promise(r => setTimeout(r, 800));
         }
         try {
-          const file = await vid.fileHandle.getFile();
+          const file = await readFileSmart(vid.fileHandle);
           const url = URL.createObjectURL(file);
           await new Promise((resolve) => {
             tempVid.src = url;
@@ -1607,7 +1617,7 @@
       wrap.className = className;
       wrap.textContent = fallbackText;
       if (handle) {
-        handle.getFile().then(f => {
+        readFileSmart(handle).then(f => {
           const img = document.createElement('img');
           img.className = className;
           img.src = URL.createObjectURL(f);
@@ -1844,7 +1854,7 @@
             <div class="yt-title">${escapeHtml(vid.title)}</div>
           `;
           if (!vid.thumbUrl && vid.thumbHandle) {
-            vid.thumbHandle.getFile().then(f => {
+            readFileSmart(vid.thumbHandle).then(f => {
               vid.thumbUrl = URL.createObjectURL(f);
               const imgEl = item.querySelector('img');
               if (imgEl) imgEl.src = vid.thumbUrl;
@@ -1880,7 +1890,7 @@
             <div class="yt-channel" style="margin-top:-2px;">${escapeHtml(vid.channel)}</div>
           `;
           if (!vid.thumbUrl && vid.thumbHandle) {
-            vid.thumbHandle.getFile().then(f => {
+            readFileSmart(vid.thumbHandle).then(f => {
               vid.thumbUrl = URL.createObjectURL(f);
               const imgEl = item.querySelector('img');
               if (imgEl) imgEl.src = vid.thumbUrl;
@@ -1917,7 +1927,7 @@
             <div class="yt-title" style="font-size:0.84rem;">${escapeHtml(vid.title)}</div>
           `;
           if (!vid.thumbUrl && vid.thumbHandle) {
-            vid.thumbHandle.getFile().then(f => {
+            readFileSmart(vid.thumbHandle).then(f => {
               vid.thumbUrl = URL.createObjectURL(f);
               const imgEl = item.querySelector('img');
               if (imgEl) imgEl.src = vid.thumbUrl;
@@ -2030,7 +2040,7 @@
               <div class="yt-title">${escapeHtml(vid.title)}</div>
             `;
             if (!vid.thumbUrl && vid.thumbHandle) {
-              vid.thumbHandle.getFile().then(f => {
+              readFileSmart(vid.thumbHandle).then(f => {
                 vid.thumbUrl = URL.createObjectURL(f);
                 const imgEl = item.querySelector('img');
                 if (imgEl) imgEl.src = vid.thumbUrl;
@@ -2114,7 +2124,7 @@
         `;
 
         if (!vid.thumbUrl && vid.thumbHandle) {
-          vid.thumbHandle.getFile().then(f => {
+          readFileSmart(vid.thumbHandle).then(f => {
             vid.thumbUrl = URL.createObjectURL(f);
             const imgEl = card.querySelector(`.${wrapClass} img`);
             if (imgEl) imgEl.src = vid.thumbUrl;
@@ -2233,7 +2243,7 @@
       const pHandle = previewMap[vid.baseName.toLowerCase()];
       if (pHandle) {
         try {
-          const pFile = await pHandle.getFile();
+          const pFile = await readFileSmart(pHandle);
           if (activePreviewThumb !== container) return;
           previewUrl = URL.createObjectURL(pFile);
           const img = document.createElement('img');
@@ -2247,7 +2257,7 @@
       }
 
       try {
-        const file = await vid.fileHandle.getFile();
+        const file = await readFileSmart(vid.fileHandle);
         if (activePreviewThumb !== container) return;
         previewUrl = URL.createObjectURL(file);
         previewVideo.src = previewUrl;
@@ -2464,7 +2474,7 @@
 
      // 3. Nạp file video tối ưu cho HDD: Phát tức thì + Nạp ngầm vào RAM (<= 200MB) để tua mượt
       try {
-        const file = await vid.fileHandle.getFile();
+        const file = await readFileSmart(vid.fileHandle);
         if (currentVid !== vid) return;
 
         // Luôn phát ngay lập tức từ luồng HDD (0.1s) để không bao giờ phải chờ đợi đầu vào
@@ -2565,7 +2575,7 @@
           </div>
         `;
         if (!vid.thumbUrl && vid.thumbHandle) {
-          vid.thumbHandle.getFile().then(f => {
+          readFileSmart(vid.thumbHandle).then(f => {
             vid.thumbUrl = URL.createObjectURL(f);
             const imgEl = row.querySelector('img');
             if (imgEl) imgEl.src = vid.thumbUrl;
@@ -3433,7 +3443,7 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       shortsTimeDisplay.textContent = '00:00 / 00:00';
 
       try {
-        const file = await vid.fileHandle.getFile();
+        const file = await readFileSmart(vid.fileHandle);
         shortsUrl = URL.createObjectURL(file);
         shortsVideo.src = shortsUrl;
         shortsVideo.onloadedmetadata = () => {
