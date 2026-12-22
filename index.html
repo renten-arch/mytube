@@ -495,6 +495,7 @@
       background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.25);
       color: #fff; padding: 4px 12px; border-radius: 14px; font-size: 0.8rem; font-weight: 700;
       z-index: 20; display: none; pointer-events: none;
+    }
         /* --- Thư viện trực quan 2 cột cho Actor & Tag --- */
     .lib-header-bar {
       padding: 10px 16px 4px; display: none; gap: 10px; align-items: center;
@@ -570,6 +571,7 @@
 </head>
 <body>
   <header>
+    <div class="logo" id="homeLogo">
     <span class="logo-icon">▶</span> MyTube
       <span id="appVersionBadge" style="font-size:0.7rem; background:#272727; color:#aaa; padding:2px 6px; border-radius:8px; font-weight:600;"></span>
       <!-- === NHÃN HIỂN THỊ TÊN KHO ĐANG MỞ === -->
@@ -746,27 +748,6 @@
     <!-- Shorts Player (Tự thích ứng khung đứng & khung ngang) -->
   <div id="shortsPage">
     <div class="shorts-container" id="shortsStage">
-      <video id="shortsVideo" playsinline loop preload="auto" draggable="false"></video>
-      <div class="shorts-top-bar">
-        <button id="closeShortsBtn" style="background:rgba(0,0,0,0.6);">↓ Đóng</button>
-        <span id="shortsCounter" style="font-size:0.8rem; background:rgba(0,0,0,0.6); padding:4px 10px; border-radius:12px;">1 / 1</span>
-      </div>
-      <div class="shorts-bottom-info">
-        <div style="flex:1; min-width:0;">
-          <div id="shortsChannel" style="font-weight:700; font-size:0.95rem; margin-bottom:4px; cursor:pointer;">@Kênh</div>
-          <div id="shortsTitle" style="font-size:0.88rem; color:#eee; line-height:1.35;">Tiêu đề video ngắn</div>
-        </div>
-        <div class="shorts-side-btns">
-          <button class="shorts-circle-btn" id="shortsMuteBtn" title="Bật/Tắt tiếng">🔇</button>
-          <button class="shorts-circle-btn" id="shortsFavBtn" title="Yêu thích">🤍</button>
-          <button class="shorts-circle-btn" id="shortsPrevBtn" title="Clip trước">▲</button>
-          <button class="shorts-circle-btn" id="shortsNextBtn" title="Clip tiếp">▼</button>
-        </div>
-      </div>
-    </div>
-  </div>
-    <div id="shortsPage">
-    <div class="shorts-container" id="shortsStage">
       <video id="shortsVideo" playsinline preload="auto" draggable="false"></video>
       <div id="shorts2xBadge">⏩ 2.0x</div>
       <div class="shorts-top-bar">
@@ -842,12 +823,8 @@
       key !== undefined ? tx.objectStore(store).put(val, key) : tx.objectStore(store).put(val);
       tx.oncomplete = () => res();
     });
+ 
     const dbGetAll = (store) => new Promise((res) => {
-      const req = db.transaction(store, 'readonly').objectStore(store).getAll();
-      req.onsuccess = () => res(req.result || []); req.onerror = () => res([]);
-    });
-  
-    const dbDelete = (store, key) => new Promise((res) => {
       const req = db.transaction(store, 'readonly').objectStore(store).getAll();
       req.onsuccess = () => res(req.result || []); req.onerror = () => res([]);
     });
