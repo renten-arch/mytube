@@ -901,12 +901,23 @@
       return await dbGet('handles', `dir_${activeWsId}`);
     }
 
+    // === HÀM CHỌN THƯ MỤC TƯƠNG THÍCH CẢ PC LẪN ANDROID USB OTG ===
+    async function pickDirCompatible() {
+      try {
+        return await window.showDirectoryPicker({ mode: 'readwrite' });
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+        // Trên Android USB OTG thường chỉ hỗ trợ chế độ 'read' -> tự lùi về 'read'
+        return await window.showDirectoryPicker({ mode: 'read' });
+      }
+    }
+
     // Thêm kho mới (Hỏi tên ngay lúc tạo)
     async function addNewWorkspace() {
       try {
-        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        const dirHandle = await pickDirCompatible();
         const customName = prompt('Đặt tên gợi nhớ cho kho phim này:', dirHandle.name || 'Kho Mới');
-        if (customName === null) return; // Người dùng bấm Hủy
+        if (customName === null) return;
 
         const id = 'ws_' + Date.now();
         const finalName = customName.trim() || dirHandle.name || 'Kho Mới';
@@ -919,7 +930,7 @@
         renderWorkspaceUI();
         await loadWorkspace(dirHandle, 'FAST_SYNC');
       } catch (err) {
-        if (err.name !== 'AbortError') alert('Lỗi mở thư mục: ' + err.message);
+        if (err.name !== 'AbortError') alert(`Lỗi mở thư mục (${err.name}): ${err.message}`);
       }
     }
 
@@ -939,11 +950,11 @@
       const curWs = workspacesList.find(w => w.id === activeWsId);
       if (!curWs) return addNewWorkspace();
       try {
-        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        const dirHandle = await pickDirCompatible();
         await dbPut('handles', dirHandle, `dir_${activeWsId}`);
         await loadWorkspace(dirHandle, 'FAST_SYNC');
       } catch (err) {
-        if (err.name !== 'AbortError') alert('Lỗi chọn lại thư mục: ' + err.message);
+        if (err.name !== 'AbortError') alert(`Lỗi chọn lại thư mục (${err.name}): ${err.message}`);
       }
     }
 
