@@ -3157,7 +3157,47 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
     const shortsPage = document.getElementById('shortsPage');
     const shortsStage = document.getElementById('shortsStage');
     const shortsVideo = document.getElementById('shortsVideo');
+    const shortsOverlay = document.getElementById('shortsOverlay');
+    const shortsSeekSlider = document.getElementById('shortsSeekSlider');
+    const shortsTimeDisplay = document.getElementById('shortsTimeDisplay');
+    const shortsPlayPauseBtn = document.getElementById('shortsPlayPauseBtn');
+    const shortsLoopModeBtn = document.getElementById('shortsLoopModeBtn');
+    const shorts2xBadge = document.getElementById('shorts2xBadge');
+
     let shortsPlaylist = [], currentShortIdx = 0, shortsUrl = null;
+    let isShortsLoop = localStorage.getItem('mytube_shorts_loop') !== 'false';
+    let isShortsScrubbing = false, shortsOverlayTimer = null;
+    let isShorts2xLocked = false, shortsHoldTimer = null;
+
+    function updateShortsLoopUI() {
+      shortsVideo.loop = isShortsLoop;
+      shortsLoopModeBtn.textContent = isShortsLoop ? '🔁 Lặp lại' : '⏭ Tự chuyển tiếp';
+      shortsLoopModeBtn.classList.toggle('active', !isShortsLoop);
+    }
+    updateShortsLoopUI();
+
+    shortsLoopModeBtn.onclick = (e) => {
+      e.stopPropagation();
+      isShortsLoop = !isShortsLoop;
+      localStorage.setItem('mytube_shorts_loop', isShortsLoop);
+      updateShortsLoopUI();
+      showShortsOverlay();
+    };
+
+    function showShortsOverlay() {
+      shortsOverlay.classList.remove('hidden');
+      clearTimeout(shortsOverlayTimer);
+      shortsOverlayTimer = setTimeout(() => {
+        if (!shortsVideo.paused && !isShortsScrubbing) shortsOverlay.classList.add('hidden');
+      }, 3000);
+    }
+
+    function setShortsSpeed2x(active, locked = false) {
+      shortsVideo.playbackRate = active ? 2.0 : 1.0;
+      isShorts2xLocked = active && locked;
+      shorts2xBadge.style.display = active ? 'block' : 'none';
+      shorts2xBadge.textContent = isShorts2xLocked ? '🔒 2.0x' : '⏩ 2.0x';
+    }
 
     async function openShortsPlayer(list, startIndex = 0) {
       if (!list || !list.length) return;
@@ -3171,14 +3211,22 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
     async function playShortAtIndex(idx) {
       currentShortIdx = idx;
       const vid = shortsPlaylist[idx];
+      setShortsSpeed2x(false, false);
+      showShortsOverlay();
+
       document.getElementById('shortsCounter').textContent = `${idx + 1} / ${shortsPlaylist.length}`;
       document.getElementById('shortsChannel').textContent = `@${vid.channel}`;
       document.getElementById('shortsTitle').textContent = vid.title;
-      document.getElementById('shortsChannel').onclick = () => { closeShortsPlayer(); setChannel(vid.channel); };
+      document.getElementById('shortsChannel').onclick = (e) => {
+        e.stopPropagation();
+        closeShortsPlayer();
+        setChannel(vid.channel);
+      };
 
       const favBtn = document.getElementById('shortsFavBtn');
       favBtn.textContent = vid.liked ? '❤️' : '🤍';
-      favBtn.onclick = async () => {
+      favBtn.onclick = async (e) => {
+        e.stopPropagation();
         vid.liked = !vid.liked;
         favBtn.textContent = vid.liked ? '❤️' : '🤍';
         await saveVideoState(vid);
@@ -3187,11 +3235,13 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       const muteBtnS = document.getElementById('shortsMuteBtn');
       shortsVideo.muted = isUserMuted;
       muteBtnS.textContent = isUserMuted ? '🔇' : '🔊';
-      muteBtnS.onclick = () => {
+      muteBtnS.onclick = (e) => {
+        e.stopPropagation();
         isUserMuted = !isUserMuted;
         shortsVideo.muted = isUserMuted;
         muteBtnS.textContent = isUserMuted ? '🔇' : '🔊';
         localStorage.setItem('mytube_muted', isUserMuted);
+        showShortsOverlay();
       };
 
       shortsVideo.pause();
@@ -3199,24 +3249,75 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       shortsVideo.load();
       if (shortsUrl) { URL.revokeObjectURL(shortsUrl); shortsUrl = null; }
       shortsStage.classList.remove('landscape-short');
+      shortsSeekSlider.value = 0;
+      shortsTimeDisplay.textContent = '00:00 / 00:00';
 
       try {
         const file = await vid.fileHandle.getFile();
         shortsUrl = URL.createObjectURL(file);
         shortsVideo.src = shortsUrl;
         shortsVideo.onloadedmetadata = () => {
-          // Nếu là clip ngắn khung ngang (16:9) -> tự mở rộng khung chứa trên màn hình ngang
           if (shortsVideo.videoWidth > shortsVideo.videoHeight) {
             shortsStage.classList.add('landscape-short');
           }
+          shortsSeekSlider.max = shortsVideo.duration || 100;
+          shortsTimeDisplay.textContent = `00:00 / ${formatTime(shortsVideo.duration)}`;
           if (vid.progress === 0) { vid.progress = 1; saveVideoState(vid); }
-          shortsVideo.play().catch(() => {});
+          shortsVideo.play().then(() => {
+            shortsPlayPauseBtn.textContent = '⏸';
+          }).catch(() => {
+            shortsPlayPauseBtn.textContent = '▶';
+          });
         };
       } catch (e) {}
     }
 
+    shortsVideo.ontimeupdate = () => {
+      if (isShortsScrubbing || !shortsVideo.duration) return;
+      shortsSeekSlider.value = shortsVideo.currentTime;
+      shortsTimeDisplay.textContent = `${formatTime(shortsVideo.currentTime)} / ${formatTime(shortsVideo.duration)}`;
+    };
+
+    shortsVideo.onended = () => {
+      if (!isShortsLoop) {
+        if (currentShortIdx < shortsPlaylist.length - 1) {
+          playShortAtIndex(currentShortIdx + 1);
+        } else {
+          shortsPlayPauseBtn.textContent = '▶';
+          showShortsOverlay();
+        }
+      }
+    };
+
+    shortsSeekSlider.addEventListener('input', (e) => {
+      e.stopPropagation();
+      isShortsScrubbing = true;
+      const t = Number(shortsSeekSlider.value);
+      shortsTimeDisplay.textContent = `${formatTime(t)} / ${formatTime(shortsVideo.duration)}`;
+      shortsVideo.currentTime = t;
+      showShortsOverlay();
+    });
+    shortsSeekSlider.addEventListener('change', (e) => {
+      e.stopPropagation();
+      shortsVideo.currentTime = Number(shortsSeekSlider.value);
+      isShortsScrubbing = false;
+    });
+
+    shortsPlayPauseBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (shortsVideo.paused) {
+        shortsVideo.play().catch(() => {});
+        shortsPlayPauseBtn.textContent = '⏸';
+      } else {
+        shortsVideo.pause();
+        shortsPlayPauseBtn.textContent = '▶';
+      }
+      showShortsOverlay();
+    };
+
     function closeShortsPlayer() {
       isWatchingNow = false;
+      setShortsSpeed2x(false, false);
       shortsVideo.pause();
       shortsVideo.removeAttribute('src');
       shortsVideo.load();
@@ -3225,27 +3326,115 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       renderHome();
     }
 
-    document.getElementById('closeShortsBtn').onclick = closeShortsPlayer;
-    document.getElementById('shortsPrevBtn').onclick = () => {
+    document.getElementById('closeShortsBtn').onclick = (e) => { e.stopPropagation(); closeShortsPlayer(); };
+    document.getElementById('shortsPrevBtn').onclick = (e) => {
+      e.stopPropagation();
       if (currentShortIdx > 0) playShortAtIndex(currentShortIdx - 1);
     };
-    document.getElementById('shortsNextBtn').onclick = () => {
+    document.getElementById('shortsNextBtn').onclick = (e) => {
+      e.stopPropagation();
       if (currentShortIdx < shortsPlaylist.length - 1) playShortAtIndex(currentShortIdx + 1);
     };
 
-    // Vuốt dọc lên/xuống hoặc lăn chuột để chuyển Shorts
-    let shortTouchY = 0;
+    // Cảm ứng trên Shorts: Vuốt lên/xuống chuyển clip | Giữ 2.0x (kéo xuống khóa) | Chạm Play/Pause
+    let shortTouchY = 0, isShortHold2x = false, ignoreShortMouseAfterTouch = 0;
     shortsStage.addEventListener('touchstart', (e) => {
-      if (e.target.closest('button')) return;
+      ignoreShortMouseAfterTouch = Date.now();
+      if (e.target.closest('button') || e.target.closest('input')) return;
       shortTouchY = e.touches[0].clientY;
+      isShortHold2x = false;
+
+      clearTimeout(shortsHoldTimer);
+      shortsHoldTimer = setTimeout(() => {
+        if (!shortsVideo.paused) {
+          isShortHold2x = true;
+          setShortsSpeed2x(true, false);
+        }
+      }, 350);
     }, { passive: true });
+
+    shortsStage.addEventListener('touchmove', (e) => {
+      if (e.target.closest('button') || e.target.closest('input')) return;
+      const dy = e.touches[0].clientY - shortTouchY;
+      if (isShortHold2x) {
+        if (dy > 45 && !isShorts2xLocked) setShortsSpeed2x(true, true);
+      } else if (Math.abs(dy) > 15) {
+        clearTimeout(shortsHoldTimer);
+      }
+    }, { passive: true });
+
     shortsStage.addEventListener('touchend', (e) => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button') || e.target.closest('input')) return;
+      clearTimeout(shortsHoldTimer);
+
+      if (isShortHold2x) {
+        if (!isShorts2xLocked) setShortsSpeed2x(false, false);
+        isShortHold2x = false;
+        return;
+      }
+
       const dy = e.changedTouches[0].clientY - shortTouchY;
-      if (dy < -45 && currentShortIdx < shortsPlaylist.length - 1) playShortAtIndex(currentShortIdx + 1);
-      else if (dy > 45 && currentShortIdx > 0) playShortAtIndex(currentShortIdx - 1);
-      else shortsVideo.paused ? shortsVideo.play() : shortsVideo.pause();
+      if (dy < -45 && currentShortIdx < shortsPlaylist.length - 1) {
+        playShortAtIndex(currentShortIdx + 1);
+      } else if (dy > 45 && currentShortIdx > 0) {
+        playShortAtIndex(currentShortIdx - 1);
+      } else {
+        if (isShorts2xLocked) {
+          setShortsSpeed2x(false, false);
+        } else if (shortsVideo.paused) {
+          shortsVideo.play().catch(() => {});
+          shortsPlayPauseBtn.textContent = '⏸';
+        } else {
+          shortsVideo.pause();
+          shortsPlayPauseBtn.textContent = '▶';
+        }
+        showShortsOverlay();
+      }
     });
+
+    // Chuột trên Shorts: Nhấn giữ trái = 2.0x (kéo xuống khóa) | Click = Play/Pause | Lăn chuột = Chuyển clip
+    shortsStage.addEventListener('mousedown', (e) => {
+      if (Date.now() - ignoreShortMouseAfterTouch < 600) return;
+      if (e.button !== 0 || e.target.closest('button') || e.target.closest('input')) return;
+      const startY = e.clientY;
+      let mouse2x = false;
+
+      const t = setTimeout(() => {
+        if (!shortsVideo.paused) {
+          mouse2x = true;
+          setShortsSpeed2x(true, false);
+        }
+      }, 350);
+
+      const onMove = (ev) => {
+        if (mouse2x && (ev.clientY - startY > 45) && !isShorts2xLocked) {
+          setShortsSpeed2x(true, true);
+        }
+      };
+      const onUp = (ev) => {
+        clearTimeout(t);
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (mouse2x) {
+          if (!isShorts2xLocked) setShortsSpeed2x(false, false);
+          return;
+        }
+        if (ev.target.closest('button') || ev.target.closest('input')) return;
+        if (isShorts2xLocked) {
+          setShortsSpeed2x(false, false);
+        } else if (shortsVideo.paused) {
+          shortsVideo.play().catch(() => {});
+          shortsPlayPauseBtn.textContent = '⏸';
+        } else {
+          shortsVideo.pause();
+          shortsPlayPauseBtn.textContent = '▶';
+        }
+        showShortsOverlay();
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
     shortsStage.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (e.deltaY > 15 && currentShortIdx < shortsPlaylist.length - 1) playShortAtIndex(currentShortIdx + 1);
