@@ -445,6 +445,34 @@
       backdrop-filter: blur(6px); color: #fff; font-size: 1.1rem;
       display: flex; align-items: center; justify-content: center; padding: 0;
     }
+    .shorts-controls-wrap {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 12;
+      padding: 36px 14px 14px;
+      background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.6) 65%, transparent 100%);
+      display: flex; flex-direction: column; gap: 8px;
+      transition: opacity 0.25s;
+    }
+    .shorts-controls-wrap.hidden { opacity: 0; pointer-events: none; }
+    .shorts-info-row {
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+    }
+    .shorts-seek-row {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .shorts-seek-row input[type="range"] { flex: 1; height: 4px; accent-color: var(--accent); }
+    .shorts-bar-btns {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .shorts-pill-btn {
+      background: rgba(255,255,255,0.16); backdrop-filter: blur(6px); color: #fff;
+      padding: 6px 12px; border-radius: 16px; font-size: 0.8rem; font-weight: 600;
+    }
+    .shorts-pill-btn.active { background: var(--accent); color: #fff; }
+    #shorts2xBadge {
+      position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.25);
+      color: #fff; padding: 4px 12px; border-radius: 14px; font-size: 0.8rem; font-weight: 700;
+      z-index: 20; display: none; pointer-events: none;
         /* --- Thư viện trực quan 2 cột cho Actor & Tag --- */
     .lib-header-bar {
       padding: 10px 16px 4px; display: none; gap: 10px; align-items: center;
@@ -543,7 +571,10 @@
               <option value="4">4 cột</option>
             </select>
           </div>
-          <button class="menu-item-btn" id="rescanBtn">🔄 Quét lại ổ cứng</button>
+          <!-- === THAY ĐỔI CÁC NÚT QUÉT THÔNG MINH === -->
+          <button class="menu-item-btn" id="quickSyncBtn">⚡ Cập nhật nhanh (JSON & CSV)</button>
+          <button class="menu-item-btn" id="scanAndroidInboxBtn">📥 Quét _Moi_tu_android</button>
+          <button class="menu-item-btn" id="rescanBtn">🔄 Quét toàn bộ (Full + Xuất JSON)</button>
           <button class="menu-item-btn" id="pickDirBtn">📂 Mở kho thư mục khác</button>
         </div>
       </div>
@@ -700,6 +731,43 @@
       </div>
     </div>
   </div>
+    <div id="shortsPage">
+    <div class="shorts-container" id="shortsStage">
+      <video id="shortsVideo" playsinline preload="auto" draggable="false"></video>
+      <div id="shorts2xBadge">⏩ 2.0x</div>
+      <div class="shorts-top-bar">
+        <button id="closeShortsBtn" style="background:rgba(0,0,0,0.6);">↓ Đóng</button>
+        <span id="shortsCounter" style="font-size:0.8rem; background:rgba(0,0,0,0.6); padding:4px 10px; border-radius:12px;">1 / 1</span>
+      </div>
+
+      <div class="shorts-controls-wrap" id="shortsOverlay">
+        <div class="shorts-info-row">
+          <div style="flex:1; min-width:0;">
+            <div id="shortsChannel" style="font-weight:700; font-size:0.95rem; margin-bottom:4px; cursor:pointer;">@Kênh</div>
+            <div id="shortsTitle" style="font-size:0.88rem; color:#eee; line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">Tiêu đề video ngắn</div>
+          </div>
+          <div class="shorts-side-btns">
+            <button class="shorts-circle-btn" id="shortsFavBtn" title="Yêu thích">🤍</button>
+            <button class="shorts-circle-btn" id="shortsPrevBtn" title="Clip trước">▲</button>
+            <button class="shorts-circle-btn" id="shortsNextBtn" title="Clip tiếp">▼</button>
+          </div>
+        </div>
+
+        <div class="shorts-seek-row">
+          <input type="range" id="shortsSeekSlider" min="0" max="100" value="0" step="0.1" />
+          <span class="time-text" id="shortsTimeDisplay">00:00 / 00:00</span>
+        </div>
+
+        <div class="shorts-bar-btns">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button class="shorts-pill-btn" id="shortsPlayPauseBtn">⏸</button>
+            <button class="shorts-pill-btn" id="shortsMuteBtn" title="Bật/Tắt tiếng">🔇</button>
+          </div>
+          <button class="shorts-pill-btn" id="shortsLoopModeBtn" title="Chế độ khi hết clip">🔁 Lặp lại</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <script>
     // Tự động đọc số phiên bản từ dòng CACHE_NAME bên trong file sw.js
     fetch('./sw.js', { cache: 'no-store' })
@@ -759,11 +827,12 @@
     const VIDEO_EXTS = ['.mp4', '.webm', '.mkv', '.mov', '.avi', '.m4v'];
     const IMG_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
 
-    async function pickDirectory() {
+   async function pickDirectory() {
       try {
-        const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+        // Xin quyền readwrite để Web App có thể tự xuất ngược manifest_index.json xuống ổ cứng
+        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
         await dbPut('handles', dirHandle, 'rootDir');
-        await loadWorkspace(dirHandle);
+        await loadWorkspace(dirHandle, 'FAST_SYNC');
       } catch (err) {
         if (err.name !== 'AbortError') alert('Lỗi mở thư mục: ' + err.message);
       }
@@ -772,52 +841,78 @@
     async function restoreLastDirectory() {
       const dirHandle = await dbGet('handles', 'rootDir');
       if (!dirHandle) return;
-      if ((await dirHandle.queryPermission({ mode: 'read' })) === 'granted') {
-        await loadWorkspace(dirHandle);
+      if ((await dirHandle.queryPermission({ mode: 'readwrite' })) === 'granted' ||
+          (await dirHandle.queryPermission({ mode: 'read' })) === 'granted') {
+        await loadWorkspace(dirHandle, 'CACHE');
       } else {
         document.getElementById('emptyState').innerHTML = `
           <h3>Đã kết nối thư mục phim</h3>
-          <p>Bấm nút bên dưới để cấp lại quyền đọc cho trình duyệt.</p>
+          <p>Bấm nút bên dưới để cấp lại quyền đọc/ghi cho trình duyệt.</p>
           <button class="primary" onclick="requestSavedPermission()">🔓 Mở lại kho phim</button>
         `;
       }
     }
 
-        async function verifyDriveConnected(dirHandle) {
+    async function verifyDriveConnected(dirHandle) {
       try {
-        // Thử đọc 1 mục đầu tiên trên ổ cứng vật lý để chắc chắn ổ đang cắm
-        for await (const _ of dirHandle.values()) {
-          break;
-        }
+        for await (const _ of dirHandle.values()) { break; }
         return true;
-      } catch (err) {
-        return false;
-      }
+      } catch (err) { return false; }
     }
+
     async function requestSavedPermission() {
       const dirHandle = await dbGet('handles', 'rootDir');
       if (!dirHandle) return pickDirectory();
       try {
-        if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
-          const isConnected = await verifyDriveConnected(dirHandle);
-          if (!isConnected) {
+        let perm = await dirHandle.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') perm = await dirHandle.requestPermission({ mode: 'read' });
+        if (perm === 'granted') {
+          if (!(await verifyDriveConnected(dirHandle))) {
             alert('⚠️ Chưa cắm ổ cứng hoặc ổ cứng vừa bị ngắt kết nối! Vui lòng kiểm tra cáp USB OTG và thử lại.');
             return;
           }
-          await loadWorkspace(dirHandle);
+          await loadWorkspace(dirHandle, 'CACHE');
         }
       } catch (err) {
         alert('⚠️ Không thể truy cập thư mục kho phim. Vui lòng cắm lại ổ cứng hoặc chọn lại thư mục.');
       }
     }
-         async function loadWorkspace(rootHandle, forceRescan = false) {
+
+    // Hàm hỗ trợ lấy FileHandle theo đường dẫn tương đối (vd: "Kenh_A/Videos/phim.mp4")
+    async function resolveHandleByRelPath(rootHandle, relPath) {
+      const parts = relPath.split('/').filter(Boolean);
+      let cur = rootHandle;
+      for (let i = 0; i < parts.length - 1; i++) {
+        cur = await cur.getDirectoryHandle(parts[i]);
+      }
+      return await cur.getFileHandle(parts[parts.length - 1]);
+    }
+
+    // Xuất ngược tệp manifest_index.json xuống gốc ổ cứng (bỏ qua _Moi_tu_android)
+    async function exportManifestJsonToDrive(rootHandle, payload) {
+      try {
+        if ((await rootHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') return false;
+        const fh = await rootHandle.getFileHandle('manifest_index.json', { create: true });
+        const writable = await fh.createWritable();
+        await writable.write(JSON.stringify(payload, null, 2));
+        await writable.close();
+        return true;
+      } catch (e) { return false; }
+    }
+
+    let isBackgroundScanning = false;
+
+    async function loadWorkspace(rootHandle, scanMode = 'CACHE') {
+      // scanMode: 'CACHE' | 'FAST_SYNC' | 'ANDROID_INBOX' | 'FULL_BG'
       document.getElementById('emptyState').style.display = 'none';
       const grid = document.getElementById('videoGrid');
+      const badge = document.getElementById('appVersionBadge');
+      if (!badge.dataset.oldVer) badge.dataset.oldVer = badge.textContent;
 
-      // Nạp lại dữ liệu cũ đã có trong bộ nhớ đệm để tận dụng lại ảnh/preview cũ (chỉ quét thêm phần mới)
       const cached = (await dbGet('cache', 'workspaceData')) || {};
       let thumbMap = cached.thumbMap || {};
       let videoFiles = cached.videoFiles || [];
+      let androidInboxFiles = cached.androidInboxFiles || [];
       let csvMap = cached.csvMap || {};
       let avatarHandles = cached.avatarHandles || {};
       previewMap = cached.previewMap || {};
@@ -827,150 +922,143 @@
       tagPhotoHandles = cached.tagPhotoHandles || {};
       tagProfiles = cached.tagProfiles || {};
 
-      const hasValidCache = videoFiles.length > 0;
-
-      if (!hasValidCache || forceRescan) {
-        if (!hasValidCache) {
-          grid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding:40px; color:#aaa;">⏳ Đang quét kho phim lần đầu...</div>';
-        } else {
-          // Hiển thị thông báo nhỏ ở góc trên thay vì xóa trắng màn hình khi quét bổ sung
-          const badge = document.getElementById('appVersionBadge');
-          badge.dataset.oldVer = badge.textContent;
-          badge.textContent = '⏳ Đang cập nhật...';
-        }
-
-        // 1. Luôn đọc lại toàn bộ 3 file CSV (rất nhẹ, chỉ mất ~0.05s) để cập nhật mọi thông tin mới sửa
-        actorProfiles = {};
-        actorAliasMap = {};
+      const readTextSafe = async (fileName) => {
         try {
-          const actHandle = await rootHandle.getFileHandle('actors.csv');
-          const actText = await (await actHandle.getFile()).text();
-          parseActorsCSV(actText);
-        } catch (e) {}
+          const fh = await rootHandle.getFileHandle(fileName);
+          return await (await fh.getFile()).text();
+        } catch (e) { return null; }
+      };
 
-        try {
-          const csvHandle = await rootHandle.getFileHandle('data.csv');
-          const csvText = await (await csvHandle.getFile()).text();
-          csvMap = parseFilmsCSV(csvText);
-        } catch (e) {}
+      // 1. CHẾ ĐỘ CẬP NHẬT NHANH: Chỉ đọc 1 tệp manifest_index.json + 3 tệp CSV (~0.4s)
+      if (scanMode === 'FAST_SYNC') {
+        badge.textContent = '⚡ Đang đồng bộ...';
+        const [manifestText, actText, csvText, tagCsvText] = await Promise.all([
+          readTextSafe('manifest_index.json'),
+          readTextSafe('actors.csv'),
+          readTextSafe('data.csv'),
+          readTextSafe('tags.csv')
+        ]);
 
+        actorProfiles = {}; actorAliasMap = {};
+        if (actText) parseActorsCSV(actText);
+        if (csvText) csvMap = parseFilmsCSV(csvText);
         tagProfiles = {};
-        try {
-          const tagCsvHandle = await rootHandle.getFileHandle('tags.csv');
-          const tagCsvText = await (await tagCsvHandle.getFile()).text();
-          parseTagsCSV(tagCsvText);
-        } catch (e) {}
+        if (tagCsvText) parseTagsCSV(tagCsvText);
 
-        // 2. Chỉ quét bổ sung những file ảnh mới chưa có trong bộ nhớ đệm
-        try {
-          const avDir = await rootHandle.getDirectoryHandle('Avatars');
-          for await (const entry of avDir.values()) {
-            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
-              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              if (!avatarHandles[base]) avatarHandles[base] = entry;
-            }
-          }
-        } catch (e) {}
+        if (manifestText) {
+          try {
+            const idxData = JSON.parse(manifestText);
+            // Nạp danh sách video chính thức từ JSON (tạo lazy handle để không nghẽn USB OTG)
+            const oldMap = new Map(videoFiles.map(v => [v.fileName.toLowerCase(), v]));
+            videoFiles = (idxData.videos || []).map(item => {
+              const low = item.fileName.toLowerCase();
+              const existing = oldMap.get(low);
+              return {
+                fileName: item.fileName,
+                baseName: item.baseName,
+                folderChannel: item.channel || 'Kho Phim',
+                isShortFolder: !!item.isShortFolder,
+                relPath: item.relPath,
+                handle: (existing && existing.relPath === item.relPath && existing.handle)
+                  ? existing.handle
+                  : { getFile: async () => (await resolveHandleByRelPath(rootHandle, item.relPath)).getFile() }
+              };
+            });
 
-        try {
-          const thumbsDir = await rootHandle.getDirectoryHandle('Thumbnails');
-          for await (const entry of thumbsDir.values()) {
-            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
-              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              if (!thumbMap[base]) thumbMap[base] = entry;
-            }
-          }
-        } catch (e) {}
+            // Nạp bản đồ ảnh từ JSON
+            thumbMap = {};
+            (idxData.thumbs || []).forEach(name => {
+              const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+              thumbMap[base] = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Thumbnails/${name}`)).getFile() };
+            });
 
-        try {
-          const previewsDir = await rootHandle.getDirectoryHandle('Previews');
-          for await (const entry of previewsDir.values()) {
-            if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.webp')) {
-              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              if (!previewMap[base]) previewMap[base] = entry;
-            }
-          }
-        } catch (e) {}
+            previewMap = {};
+            (idxData.previews || []).forEach(name => {
+              const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+              previewMap[base] = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Previews/${name}`)).getFile() };
+            });
 
-        try {
-          const actDir = await rootHandle.getDirectoryHandle('Actors');
-          for await (const entry of actDir.values()) {
-            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
-              const base = entry.name.replace(/\.[^/.]+$/, '').trim();
+            avatarHandles = {};
+            (idxData.avatars || []).forEach(name => {
+              const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+              avatarHandles[base] = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Avatars/${name}`)).getFile() };
+            });
+
+            actorPhotoHandles = {};
+            (idxData.actors || []).forEach(name => {
+              const base = name.replace(/\.[^/.]+$/, '').trim();
               const subM = base.match(/^(.+)_([1-4])$/);
+              const lazyH = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Actors/${name}`)).getFile() };
               if (subM) {
-                const key = subM[1].trim().toLowerCase();
-                if (!actorPhotoHandles[key]) actorPhotoHandles[key] = { main: null, subs: [] };
-                const idx = parseInt(subM[2], 10) - 1;
-                if (!actorPhotoHandles[key].subs[idx]) actorPhotoHandles[key].subs[idx] = entry;
+                const k = subM[1].trim().toLowerCase();
+                if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
+                actorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = lazyH;
               } else {
-                const key = base.toLowerCase();
-                if (!actorPhotoHandles[key]) actorPhotoHandles[key] = { main: null, subs: [] };
-                if (!actorPhotoHandles[key].main) actorPhotoHandles[key].main = entry;
+                const k = base.toLowerCase();
+                if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
+                actorPhotoHandles[k].main = lazyH;
               }
-            }
-          }
-        } catch (e) {}
+            });
 
-        try {
-          const tagDir = await rootHandle.getDirectoryHandle('Tags');
-          for await (const entry of tagDir.values()) {
-            if (entry.kind === 'file' && IMG_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
-              const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              if (!tagPhotoHandles[base]) tagPhotoHandles[base] = entry;
-            }
+            tagPhotoHandles = {};
+            (idxData.tags || []).forEach(name => {
+              const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+              tagPhotoHandles[base] = { getFile: async () => (await resolveHandleByRelPath(rootHandle, `Tags/${name}`)).getFile() };
+            });
+          } catch (e) {
+            alert('⚠️ Tệp manifest_index.json bị lỗi định dạng, hãy chạy Full Scan.');
           }
-        } catch (e) {}
-
-        // 3. Quét cây thư mục video (giữ lại tham chiếu cũ nếu trùng tên, chỉ thêm video mới)
-        const oldVidMap = new Map(videoFiles.map(v => [v.fileName.toLowerCase(), v]));
-        const freshVideoFiles = [];
-        const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews', 'tags'];
-
-        async function walkVideos(dir, parentFolder = '', isShort = false) {
-          for await (const entry of dir.values()) {
-            if (entry.kind === 'file') {
-              const lower = entry.name.toLowerCase();
-              if (VIDEO_EXTS.some(ext => lower.endsWith(ext))) {
-                const dirLow = dir.name.toLowerCase();
-                freshVideoFiles.push({
-                  fileName: entry.name,
-                  baseName: entry.name.replace(/\.[^/.]+$/, ''),
-                  folderChannel: parentFolder || 'Kho Phim',
-                  isShortFolder: isShort || dirLow === 'shorts',
-                  handle: oldVidMap.has(lower) ? oldVidMap.get(lower).handle : entry
-                });
-              }
-            } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
-              const dirLow = entry.name.toLowerCase();
-              const nextChannel = (dirLow === 'videos' || dirLow === 'shorts') ? parentFolder : entry.name;
-              await walkVideos(entry, nextChannel, isShort || dirLow === 'shorts');
-            }
-          }
+        } else {
+          alert('ℹ️ Chưa thấy manifest_index.json trên ổ cứng. Đã cập nhật 3 tệp CSV; bạn có thể chạy Full Scan 1 lần để tự tạo tệp bản đồ này.');
         }
-        await walkVideos(rootHandle);
-        videoFiles = freshVideoFiles;
 
-        // Lưu lại bản đồ mới vào IndexedDB
         await dbPut('cache', {
-          videoFiles, thumbMap, previewMap, csvMap, avatarHandles,
+          videoFiles, androidInboxFiles, thumbMap, previewMap, csvMap, avatarHandles,
           actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
         }, 'workspaceData');
-
-        const badge = document.getElementById('appVersionBadge');
-        if (badge.dataset.oldVer) badge.textContent = badge.dataset.oldVer;
+        badge.textContent = badge.dataset.oldVer;
       }
 
-      // Thu hồi bộ nhớ URL ảnh đại diện cũ trước khi tạo mới (chống rò rỉ RAM)
-      Object.values(channelAvatars).forEach(url => {
-        if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
-      });
-      channelAvatars = {};
-      for (const [k, handle] of Object.entries(avatarHandles)) {
+      // 2. CHẾ ĐỘ QUÉT RIÊNG THƯ MỤC TẠM _Moi_tu_android (< 0.5s, không ghi vào manifest_index.json)
+      if (scanMode === 'ANDROID_INBOX') {
+        badge.textContent = '📥 Đang quét mới...';
+        const freshInbox = [];
         try {
-          channelAvatars[k] = URL.createObjectURL(await handle.getFile());
-        } catch (e) {}
+          const inboxDir = await rootHandle.getDirectoryHandle('_Moi_tu_android');
+          for await (const entry of inboxDir.values()) {
+            if (entry.kind === 'file' && VIDEO_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
+              freshInbox.push({
+                fileName: entry.name,
+                baseName: entry.name.replace(/\.[^/.]+$/, ''),
+                folderChannel: 'Mới tải (Android)',
+                isShortFolder: false,
+                isAndroidInbox: true,
+                handle: entry
+              });
+            }
+          }
+        } catch (e) {
+          alert('ℹ️ Chưa có thư mục "_Moi_tu_android" ở gốc ổ cứng. Hãy tạo thư mục này và chép video mới vào đó.');
+        }
+        androidInboxFiles = freshInbox;
+        await dbPut('cache', {
+          videoFiles, androidInboxFiles, thumbMap, previewMap, csvMap, avatarHandles,
+          actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
+        }, 'workspaceData');
+        badge.textContent = badge.dataset.oldVer;
       }
+
+      // 3. CHẾ ĐỘ FULL SCAN CHẠY NGẦM (Tự tạm dừng khi đang xem phim + Tự xuất ngược manifest_index.json)
+      if (scanMode === 'FULL_BG' || (videoFiles.length === 0 && androidInboxFiles.length === 0)) {
+        runFullScanInBackground(rootHandle);
+        if (videoFiles.length === 0 && androidInboxFiles.length === 0) return;
+      }
+
+      // Nạp song song ảnh đại diện Kênh (chỉ nạp những ảnh chưa có trong RAM)
+      await Promise.all(Object.entries(avatarHandles).map(async ([k, handle]) => {
+        if (channelAvatars[k]) return;
+        try { channelAvatars[k] = URL.createObjectURL(await handle.getFile()); } catch (e) {}
+      }));
 
       // Hợp nhất dữ liệu siêu tốc từ RAM
       const allSavedList = await dbGetAll('videos');
@@ -978,9 +1066,14 @@
       for (const item of allSavedList) {
         savedMap[item.fileName] = item;
       }
-
       const merged = [];
-      for (const vf of videoFiles) {
+      const combinedFiles = [...videoFiles];
+      const existingNamesSet = new Set(videoFiles.map(v => v.fileName.toLowerCase()));
+      androidInboxFiles.forEach(item => {
+        if (!existingNamesSet.has(item.fileName.toLowerCase())) combinedFiles.push(item);
+      });
+
+      for (const vf of combinedFiles) {
         const row = csvMap[vf.fileName.toLowerCase()] || {};
         const saved = savedMap[vf.fileName] || {};
 
@@ -1035,6 +1128,153 @@
       allVideos = merged;
       renderChannelBar();
       renderHome();
+
+      // Nếu có video trong _Moi_tu_android chưa có thời lượng/thumbnail -> chạy ngầm tạo tạm (tự nhường băng thông khi xem phim)
+      if (scanMode === 'ANDROID_INBOX') {
+        fillMissingMetadata();
+      }
+    }
+
+    // Luồng Full Scan chạy ngầm dưới nền: Tự tạm dừng khi người dùng xem phim & Xuất ngược manifest_index.json
+    async function runFullScanInBackground(rootHandle) {
+      if (isBackgroundScanning) return;
+      isBackgroundScanning = true;
+      const badge = document.getElementById('appVersionBadge');
+      if (!badge.dataset.oldVer) badge.dataset.oldVer = badge.textContent;
+      badge.textContent = '⏳ Quét ngầm...';
+
+      const waitIfWatching = async () => {
+        while (isWatchingNow) {
+          badge.textContent = '⏸ Tạm dừng quét';
+          await new Promise(r => setTimeout(r, 800));
+          badge.textContent = '⏳ Quét ngầm...';
+        }
+      };
+
+      try {
+        const readTextSafe = async (fn) => {
+          try { return await (await (await rootHandle.getFileHandle(fn)).getFile()).text(); } catch (e) { return null; }
+        };
+        const [actText, csvText, tagCsvText] = await Promise.all([
+          readTextSafe('actors.csv'), readTextSafe('data.csv'), readTextSafe('tags.csv')
+        ]);
+
+        actorProfiles = {}; actorAliasMap = {};
+        if (actText) parseActorsCSV(actText);
+        let csvMap = csvText ? parseFilmsCSV(csvText) : {};
+        tagProfiles = {};
+        if (tagCsvText) parseTagsCSV(tagCsvText);
+
+        const listFilesInSubdir = async (subName, filterFn) => {
+          const names = [], map = {};
+          try {
+            const d = await rootHandle.getDirectoryHandle(subName);
+            for await (const entry of d.values()) {
+              await waitIfWatching();
+              if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
+                names.push(entry.name);
+                const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                map[base] = entry;
+              }
+            }
+          } catch (e) {}
+          return { names, map };
+        };
+
+        const isImg = (n) => IMG_EXTS.some(ext => n.endsWith(ext));
+        const avRes = await listFilesInSubdir('Avatars', isImg);
+        const thRes = await listFilesInSubdir('Thumbnails', isImg);
+        const prRes = await listFilesInSubdir('Previews', (n) => n.endsWith('.webp'));
+        const tgRes = await listFilesInSubdir('Tags', isImg);
+
+        const actorNames = [], newActorPhotoHandles = {};
+        try {
+          const actDir = await rootHandle.getDirectoryHandle('Actors');
+          for await (const entry of actDir.values()) {
+            await waitIfWatching();
+            if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
+              actorNames.push(entry.name);
+              const base = entry.name.replace(/\.[^/.]+$/, '').trim();
+              const subM = base.match(/^(.+)_([1-4])$/);
+              if (subM) {
+                const k = subM[1].trim().toLowerCase();
+                if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
+                newActorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = entry;
+              } else {
+                const k = base.toLowerCase();
+                if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
+                newActorPhotoHandles[k].main = entry;
+              }
+            }
+          }
+        } catch (e) {}
+
+        // Quét cây thư mục video chính thức (Bỏ qua _moi_tu_android và thư mục tài nguyên)
+        const freshVideoFiles = [], jsonVideos = [];
+        const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews', 'tags', '_moi_tu_android'];
+
+        async function walkVideos(dir, parentFolder = '', relPrefix = '', isShort = false) {
+          for await (const entry of dir.values()) {
+            await waitIfWatching();
+            if (entry.kind === 'file') {
+              const lower = entry.name.toLowerCase();
+              if (VIDEO_EXTS.some(ext => lower.endsWith(ext))) {
+                const dirLow = dir.name.toLowerCase();
+                const isShortFlag = isShort || dirLow === 'shorts';
+                const chName = parentFolder || 'Kho Phim';
+                const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+                const baseName = entry.name.replace(/\.[^/.]+$/, '');
+                freshVideoFiles.push({
+                  fileName: entry.name, baseName, folderChannel: chName,
+                  isShortFolder: isShortFlag, relPath, handle: entry
+                });
+                jsonVideos.push({
+                  fileName: entry.name, baseName, channel: chName,
+                  isShortFolder: isShortFlag, relPath
+                });
+              }
+            } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
+              const dirLow = entry.name.toLowerCase();
+              const nextChannel = (dirLow === 'videos' || dirLow === 'shorts') ? parentFolder : entry.name;
+              const nextPrefix = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+              await walkVideos(entry, nextChannel, nextPrefix, isShort || dirLow === 'shorts');
+            }
+          }
+        }
+        await walkVideos(rootHandle);
+
+        const cached = (await dbGet('cache', 'workspaceData')) || {};
+        await dbPut('cache', {
+          videoFiles: freshVideoFiles,
+          androidInboxFiles: cached.androidInboxFiles || [],
+          thumbMap: thRes.map,
+          previewMap: prRes.map,
+          csvMap,
+          avatarHandles: avRes.map,
+          actorProfiles,
+          actorAliasMap,
+          actorPhotoHandles: newActorPhotoHandles,
+          tagPhotoHandles: tgRes.map,
+          tagProfiles
+        }, 'workspaceData');
+
+        // Tự động xuất ngược tệp manifest_index.json xuống gốc ổ cứng để không phụ thuộc PC
+        const exported = await exportManifestJsonToDrive(rootHandle, {
+          updatedAt: new Date().toISOString(),
+          videos: jsonVideos,
+          thumbs: thRes.names,
+          previews: prRes.names,
+          avatars: avRes.names,
+          actors: actorNames,
+          tags: tgRes.names
+        });
+
+        await loadWorkspace(rootHandle, 'CACHE');
+        badge.textContent = exported ? '✅ Đã xuất JSON' : '✅ Quét xong';
+        setTimeout(() => { badge.textContent = badge.dataset.oldVer; }, 2200);
+      } finally {
+        isBackgroundScanning = false;
+      }
     }
     // --- CSV Parsers & Actor Alias Resolver ---
     function parseFilmsCSV(text) {
@@ -2728,17 +2968,49 @@
       moreMenuDropdown.classList.remove('open');
       pickDirectory();
     };
-    document.getElementById('rescanBtn').onclick = async () => {
+    document.getElementById('quickSyncBtn').onclick = async () => {
       moreMenuDropdown.classList.remove('open');
       const dirHandle = await dbGet('handles', 'rootDir');
       if (!dirHandle) return pickDirectory();
       try {
         if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
           if (!(await verifyDriveConnected(dirHandle))) {
+            alert('⚠️ Chưa cắm ổ cứng! Vui lòng kiểm tra cáp USB OTG.');
+            return;
+          }
+          await loadWorkspace(dirHandle, 'FAST_SYNC');
+        }
+      } catch (err) { alert('⚠️ Lỗi đọc dữ liệu từ ổ cứng.'); }
+    };
+
+    document.getElementById('scanAndroidInboxBtn').onclick = async () => {
+      moreMenuDropdown.classList.remove('open');
+      const dirHandle = await dbGet('handles', 'rootDir');
+      if (!dirHandle) return pickDirectory();
+      try {
+        if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
+          if (!(await verifyDriveConnected(dirHandle))) {
+            alert('⚠️ Chưa cắm ổ cứng! Vui lòng kiểm tra cáp USB OTG.');
+            return;
+          }
+          await loadWorkspace(dirHandle, 'ANDROID_INBOX');
+        }
+      } catch (err) { alert('⚠️ Lỗi quét thư mục _Moi_tu_android.'); }
+    };
+
+    document.getElementById('rescanBtn').onclick = async () => {
+      moreMenuDropdown.classList.remove('open');
+      const dirHandle = await dbGet('handles', 'rootDir');
+      if (!dirHandle) return pickDirectory();
+      try {
+        let perm = await dirHandle.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') perm = await dirHandle.requestPermission({ mode: 'read' });
+        if (perm === 'granted') {
+          if (!(await verifyDriveConnected(dirHandle))) {
             alert('⚠️ Chưa cắm ổ cứng hoặc ổ cứng vừa bị ngắt kết nối! Vui lòng kiểm tra cáp USB OTG và thử lại.');
             return;
           }
-          await loadWorkspace(dirHandle, true);
+          await loadWorkspace(dirHandle, 'FULL_BG');
         }
       } catch (err) {
         alert('⚠️ Không thể truy cập ổ cứng. Vui lòng kiểm tra kết nối hoặc chọn lại thư mục.');
