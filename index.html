@@ -1238,19 +1238,29 @@
 
       if (parts.length > 0) {
         const dirKey = `${activeWsId}:${parts.join('/')}`;
-        if (sessionDirCache.has(dirKey)) {
-          cur = sessionDirCache.get(dirKey);
-        } else {
-          for (let i = 0; i < parts.length; i++) {
-            cur = await cur.getDirectoryHandle(parts[i]);
-          }
-          sessionDirCache.set(dirKey, cur);
+        if (!sessionDirCache.has(dirKey)) {
+          // Lưu ngay Promise đang mở thư mục để các luồng song song đầu tiên chờ chung, không gọi chồng lệnh
+          const dirPromise = (async () => {
+            let d = rootHandle;
+            for (let i = 0; i < parts.length; i++) {
+              d = await d.getDirectoryHandle(parts[i]);
+            }
+            return d;
+          })();
+          sessionDirCache.set(dirKey, dirPromise);
+        }
+        try {
+          cur = await sessionDirCache.get(dirKey);
+        } catch (err) {
+          sessionDirCache.delete(dirKey);
+          throw err;
         }
       }
       return await cur.getFileHandle(fileName);
     }
 
     // Hàng đợi đọc ảnh bìa tối đa 2 luồng đồng thời & tự nhường 100% đường truyền khi mở xem phim
+
     const imgTaskQueue = [];
     let activeImgWorkers = 0;
     const MAX_CONCURRENT_IMG_READS = 2;
@@ -2170,6 +2180,7 @@
       renderHome();
     }
             function renderHome() {
+              imgTaskQueue.length = 0;
       const q = searchQuery.toLowerCase().trim();
       const libBar = document.getElementById('libHeaderBar');
       const wikiBox = document.getElementById('wikiContainer');
@@ -4617,7 +4628,6 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       if (savedSide === 'left') pill.classList.add('snap-left');
       if (savedExp) pill.classList.add('expanded');
 
-      // Chỉ hiện khi nhúc nhích chuột vật lý hoặc màn hình rộng >= 1024px (ẩn hoàn toàn trên điện thoại cảm ứng)
       let hasPhysicalMouse = false;
       function updateBubbleVisibility() {
         const isWatchOpen = document.getElementById('watchPage').classList.contains('open');
@@ -4627,14 +4637,14 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
           pill.classList.remove('visible');
           return;
         }
-        const isWideDesktop = window.innerWidth >= 1024;
-        if (hasPhysicalMouse || isWideDesktop) {
+        // Chỉ hiện khi thực sự có chuột vật lý hoặc đang chạy trên PC (không phải Android cảm ứng xoay ngang)
+        const isDesktopMouse = !isAndroidDevice && window.matchMedia('(pointer: fine)').matches;
+        if (hasPhysicalMouse || isDesktopMouse) {
           pill.classList.add('visible');
         } else {
           pill.classList.remove('visible');
         }
       }
-
       window.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'mouse' && !hasPhysicalMouse) {
           hasPhysicalMouse = true;
