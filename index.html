@@ -1578,6 +1578,13 @@
     }
 
     // Tiến trình nền tự động quy đổi chuỗi relPath thành FileSystemFileHandle thật và lưu bền vững vào IndexedDB
+    function runWithTimeout(promise, ms = 2500) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout SAF')), ms))
+      ]);
+    }
+
     async function hydrateHandlesInBackground(rootHandle, wsKey) {
       if (isHydratingHandles || isBackgroundScanning) return;
       isHydratingHandles = true;
@@ -1593,86 +1600,77 @@
         let actorPhotoHandles = cached.actorPhotoHandles || {};
         let tagPhotoHandles = cached.tagPhotoHandles || {};
 
-        // Gom tất cả các mục đang là chuỗi relPath (chưa có FileSystemFileHandle thật)
-        const pendingTasks = [];
+        const isImg = (n) => IMG_EXTS.some(ext => n.endsWith(ext));
 
-        videoFiles.forEach((vf) => {
-          if (typeof vf.handle === 'string') {
-            pendingTasks.push(async () => {
-              const fh = await resolveHandleByRelPath(rootHandle, vf.handle);
-              vf.handle = fh;
-              const liveVid = allVideos.find(v => v.fileName.toLowerCase() === vf.fileName.toLowerCase());
-              if (liveVid) liveVid.fileHandle = fh;
-            });
-          }
-        });
+        // 1. Quét nhanh 1 vòng 5 thư mục tài nguyên (lấy Handle thật chỉ trong 2-3 giây, không gọi lẻ từng file)
+        const hasStringAssets = [thumbMap, previewMapLocal, avatarHandles, tagPhotoHandles].some(
+          m => Object.values(m).some(v => typeof v === 'string')
+        ) || Object.values(actorPhotoHandles).some(
+          o => o && (typeof o.main === 'string' || (Array.isArray(o.subs) && o.subs.some(s => typeof s === 'string')))
+        );
 
-        Object.entries(thumbMap).forEach(([k, val]) => {
-          if (typeof val === 'string') {
-            pendingTasks.push(async () => {
-              const fh = await resolveHandleByRelPath(rootHandle, val);
-              thumbMap[k] = fh;
-              const liveVid = allVideos.find(v => v.baseName.toLowerCase() === k);
-              if (liveVid) liveVid.thumbHandle = fh;
-            });
-          }
-        });
-
-        Object.entries(previewMapLocal).forEach(([k, val]) => {
-          if (typeof val === 'string') {
-            pendingTasks.push(async () => {
-              const fh = await resolveHandleByRelPath(rootHandle, val);
-              previewMapLocal[k] = fh;
-              previewMap[k] = fh;
-            });
-          }
-        });
-
-        Object.entries(avatarHandles).forEach(([k, val]) => {
-          if (typeof val === 'string') {
-            pendingTasks.push(async () => {
-              avatarHandles[k] = await resolveHandleByRelPath(rootHandle, val);
-            });
-          }
-        });
-
-        Object.entries(tagPhotoHandles).forEach(([k, val]) => {
-          if (typeof val === 'string') {
-            pendingTasks.push(async () => {
-              const fh = await resolveHandleByRelPath(rootHandle, val);
-              tagPhotoHandles[k] = fh;
-              tagPhotoHandles[k] = fh;
-            });
-          }
-        });
-
-        Object.entries(actorPhotoHandles).forEach(([k, obj]) => {
-          if (!obj) return;
-          if (typeof obj.main === 'string') {
-            pendingTasks.push(async () => {
-              const fh = await resolveHandleByRelPath(rootHandle, obj.main);
-              obj.main = fh;
-              if (actorPhotoHandles[k]) actorPhotoHandles[k].main = fh;
-            });
-          }
-          if (Array.isArray(obj.subs)) {
-            obj.subs.forEach((subVal, idx) => {
-              if (typeof subVal === 'string') {
-                pendingTasks.push(async () => {
-                  const fh = await resolveHandleByRelPath(rootHandle, subVal);
-                  obj.subs[idx] = fh;
-                  if (actorPhotoHandles[k] && actorPhotoHandles[k].subs) actorPhotoHandles[k].subs[idx] = fh;
-                });
+        if (hasStringAssets) {
+          const fastScanSubdir = async (subName, filterFn) => {
+            const map = {};
+            try {
+              const d = await runWithTimeout(rootHandle.getDirectoryHandle(subName), 2500);
+              for await (const entry of d.values()) {
+                if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
+                  const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                  map[base] = entry;
+                }
               }
+            } catch (e) {}
+            return map;
+          };
+
+          updateScanBanner('⚡ Đang đồng bộ nhanh thư mục ảnh & avatar...', 'Bước 1/2');
+          const [thRes, prRes, avRes, tgRes] = await Promise.all([
+            fastScanSubdir('Thumbnails', isImg),
+            fastScanSubdir('Previews', n => n.endsWith('.webp')),
+            fastScanSubdir('Avatars', isImg),
+            fastScanSubdir('Tags', isImg)
+          ]);
+
+          if (Object.keys(thRes).length) {
+            thumbMap = thRes;
+            allVideos.forEach(v => {
+              const h = thRes[v.baseName.toLowerCase()];
+              if (h) v.thumbHandle = h;
             });
           }
-        });
+          if (Object.keys(prRes).length) { previewMapLocal = prRes; previewMap = prRes; }
+          if (Object.keys(avRes).length) avatarHandles = avRes;
+          if (Object.keys(tgRes).length) { tagPhotoHandles = tgRes; tagPhotoHandles = tgRes; }
 
-        if (pendingTasks.length === 0) return;
+          try {
+            const actDir = await runWithTimeout(rootHandle.getDirectoryHandle('Actors'), 2500);
+            const nextActors = {};
+            for await (const entry of actDir.values()) {
+              if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
+                const base = entry.name.replace(/\.[^/.]+$/, '').trim();
+                const subM = base.match(/^(.+)_([1-4])$/);
+                if (subM) {
+                  const k = subM[1].trim().toLowerCase();
+                  if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
+                  nextActors[k].subs[parseInt(subM[2], 10) - 1] = entry;
+                } else {
+                  const k = base.toLowerCase();
+                  if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
+                  nextActors[k].main = entry;
+                }
+              }
+            }
+            if (Object.keys(nextActors).length) {
+              actorPhotoHandles = nextActors;
+              actorPhotoHandles = nextActors;
+            }
+          } catch (e) {}
+        }
 
-        const total = pendingTasks.length;
-        let doneCount = 0;
-        let lastSaveCheckpoint = 0;
+        // 2. Chỉ quy đổi các tệp video đang ở dạng chuỗi relPath (có giới hạn 2.5s chống treo SAF)
+        const pendingVideos = videoFiles.filter(vf => typeof vf.handle === 'string');
+        const total = pendingVideos.length;
 
         const saveHydrationProgress = async () => {
           const latest = (await dbGet('cache', wsKey)) || cached;
@@ -1687,32 +1685,46 @@
           }, wsKey);
         };
 
-        // Chạy tuần tự từng cặp 2 tệp (Concurrency = 2), tự dừng nếu đang mở xem video hoặc đổi kho
+        if (total === 0) {
+          if (hasStringAssets) {
+            await saveHydrationProgress();
+            updateScanBanner('✅ Đã tối ưu xong kết nối trực tiếp!', '', 'DONE');
+          }
+          return;
+        }
+
+        let doneCount = 0;
+        let lastSaveCheckpoint = 0;
+
         for (let i = 0; i < total; i += 2) {
           if (`data_${activeWsId}` !== wsKey) break;
 
           while (isWatchingNow || activePreviewThumb) {
-            updateScanBanner('⏸ Tạm dừng đồng bộ tệp để ưu tiên phát video...', `${doneCount}/${total}`);
+            updateScanBanner('⏸ Tạm dừng đồng bộ để ưu tiên phát video...', `${doneCount}/${total}`);
             await new Promise(r => setTimeout(r, 700));
           }
 
-          const batch = pendingTasks.slice(i, i + 2);
-          await Promise.all(batch.map(fn => fn().catch(() => {})));
+          const batch = pendingVideos.slice(i, i + 2);
+          await Promise.all(batch.map(async (vf) => {
+            try {
+              const fh = await runWithTimeout(resolveHandleByRelPath(rootHandle, vf.handle), 2500);
+              vf.handle = fh;
+              const liveVid = allVideos.find(v => v.fileName.toLowerCase() === vf.fileName.toLowerCase());
+              if (liveVid) liveVid.fileHandle = fh;
+            } catch (e) {}
+          }));
+
           doneCount = Math.min(total, i + batch.length);
+          updateScanBanner('🔗 Đang tối ưu kết nối video cho Android...', `${doneCount} / ${total} video`);
 
-          if (doneCount % 10 === 0 || doneCount === total) {
-            updateScanBanner('🔗 Đang tối ưu kết nối trực tiếp cho Android...', `${doneCount} / ${total} tệp`);
-          }
-
-          // Lưu định kỳ mỗi 60 tệp để không mất tiến độ nếu người dùng thoát app giữa chừng
-          if (doneCount - lastSaveCheckpoint >= 60) {
+          if (doneCount - lastSaveCheckpoint >= 40) {
             lastSaveCheckpoint = doneCount;
             await saveHydrationProgress();
           }
         }
 
         await saveHydrationProgress();
-        updateScanBanner('✅ Đã tối ưu xong kết nối trực tiếp! Các lần mở sau sẽ chạy tức thì.', `${doneCount} tệp`, 'DONE');
+        updateScanBanner('✅ Đã tối ưu xong toàn bộ kết nối trực tiếp!', `${doneCount} video`, 'DONE');
       } finally {
         isHydratingHandles = false;
       }
