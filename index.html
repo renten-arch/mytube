@@ -566,7 +566,84 @@
       border-radius: 18px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
     }
     .ch-tab-btn.active { background: #fff; color: #000; }
- 
+
+    /* === THANH CẢNH BÁO KHO NGOẠI TUYẾN === */
+    #offlineDriveBanner {
+      display: none;
+      background: rgba(255, 179, 0, 0.16);
+      border-bottom: 1px solid rgba(255, 179, 0, 0.45);
+      color: #ffd54f;
+      padding: 9px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+    }
+    #offlineDriveBanner:hover { background: rgba(255, 179, 0, 0.25); }
+
+    /* === THÊM CSS BUBBLE TAB HÌNH TRỤ DỌC CUỘN TRANG
+    #scrollBubblePill {
+      position: fixed;
+      top: 50%;
+      right: 4px;
+      transform: translateY(-50%);
+      z-index: 85;
+      width: 22px;
+      height: 72px;
+      border-radius: 12px;
+      background: rgba(36, 36, 36, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      color: #fff;
+      display: none; /* Mặc định ẩn hoàn toàn khi dùng cảm ứng */
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      cursor: grab;
+      transition: width 0.2s, height 0.2s, background 0.2s, border-radius 0.2s;
+    }
+    #scrollBubblePill.visible { display: flex; }
+    #scrollBubblePill:hover {
+      background: rgba(50, 50, 50, 0.92);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+    #scrollBubblePill.dragging { cursor: grabbing; transition: none; }
+    #scrollBubblePill.snap-left { right: auto; left: 4px; }
+
+    /* Trạng thái mở rộng: Giãn thành dải cuộn dọc 65% chiều cao màn hình */
+    #scrollBubblePill.expanded {
+      width: 34px;
+      height: 65vh;
+      border-radius: 17px;
+      justify-content: space-between;
+      padding: 8px 0;
+      background: rgba(24, 24, 24, 0.72);
+    }
+    .sb-nav-btn {
+      display: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 0.72rem;
+      padding: 0;
+      align-items: center;
+      justify-content: center;
+    }
+    .sb-nav-btn:hover { background: var(--accent); }
+    #scrollBubblePill.expanded .sb-nav-btn { display: flex; }
+    .sb-center-icon {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #ddd;
+      pointer-events: none;
+      line-height: 1;
+    }
+    /* Ẩn khi đang mở trình phát toàn màn hình */
+    body.modal-open #scrollBubblePill { display: none !important; }
   </style>
 </head>
 <body>
@@ -616,6 +693,8 @@
       </div>
     </div>
   </header>
+  <!-- === THANH CẢNH BÁO NGOẠI TUYẾN === -->
+  <div id="offlineDriveBanner"></div>
   <div class="channel-bar" id="channelBar" style="display:none;"></div>
     <div class="lib-header-bar" id="libHeaderBar">
     <button class="lib-tab-btn active" id="libTabActors">👤 Diễn viên</button>
@@ -648,6 +727,11 @@
     <button class="primary" id="emptyPickBtn">📂 Chọn thư mục phim</button>
   </div>
   <main class="grid" id="videoGrid"></main>
+  <div id="scrollBubblePill" title="Lăn chuột tại đây để cuộn dọc • Kéo để di chuyển • Bấm để thu gọn/mở rộng">
+    <button class="sb-nav-btn" id="sbTopBtn" title="Lên đầu trang">▲</button>
+    <span class="sb-center-icon">⇅</span>
+    <button class="sb-nav-btn" id="sbBottomBtn" title="Xuống cuối trang">▼</button>
+  </div>
   <div class="batch-bar" id="batchBar">
     <div style="display:flex; gap:8px; align-items:center;">
       <button id="selectAllBtn">Chọn tất cả</button>
@@ -902,17 +986,20 @@
     }
 
     // === HÀM CHỌN THƯ MỤC TƯƠNG THÍCH CẢ PC LẪN ANDROID USB OTG ===
-    async function pickDirCompatible() {
-      try {
-        return await window.showDirectoryPicker({ mode: 'readwrite' });
-      } catch (err) {
-        if (err.name === 'AbortError') throw err;
-        // Trên Android USB OTG thường chỉ hỗ trợ chế độ 'read' -> tự lùi về 'read'
-        return await window.showDirectoryPicker({ mode: 'read' });
+    const isAndroidDevice = /Android/i.test(navigator.userAgent);
+
+    function pickDirCompatible() {
+      // Trên Android USB OTG ưu tiên gọi thẳng mode: 'read' ngay trong tích tắc chạm để không mất User Gesture
+      if (isAndroidDevice) {
+        return window.showDirectoryPicker({ mode: 'read' });
       }
+      return window.showDirectoryPicker({ mode: 'readwrite' }).catch((err) => {
+        if (err.name === 'AbortError') throw err;
+        return window.showDirectoryPicker({ mode: 'read' });
+      });
     }
 
-    // Thêm kho mới (Hỏi tên ngay lúc tạo)
+    // Thêm kho mới (Gọi pickDirCompatible ngay dòng đầu tiên để giữ User Activation trên Android)
     async function addNewWorkspace() {
       try {
         const dirHandle = await pickDirCompatible();
@@ -945,10 +1032,11 @@
       renderWorkspaceUI();
     }
 
-    // Chọn lại thư mục nếu đổi tên folder tổng (Giữ nguyên cache, không cần Full Scan)
+    // Chọn lại thư mục nếu đổi tên folder tổng (Gọi pickDirCompatible ngay đầu hàm, tuyệt đối không await trước đó)
     async function relinkCurrentWorkspace() {
-      const curWs = workspacesList.find(w => w.id === activeWsId);
-      if (!curWs) return addNewWorkspace();
+      if (!activeWsId || !workspacesList.some(w => w.id === activeWsId)) {
+        return addNewWorkspace();
+      }
       try {
         const dirHandle = await pickDirCompatible();
         await dbPut('handles', dirHandle, `dir_${activeWsId}`);
@@ -957,7 +1045,6 @@
         if (err.name !== 'AbortError') alert(`Lỗi chọn lại thư mục (${err.name}): ${err.message}`);
       }
     }
-
     // Xóa kho hiện tại khỏi danh sách (Không xóa file trên ổ cứng)
     async function deleteCurrentWorkspace() {
       const curWs = workspacesList.find(w => w.id === activeWsId);
@@ -1010,11 +1097,13 @@
       activeChannel = 'ALL';
       searchQuery = '';
       document.getElementById('searchInput').value = '';
-
       if ((await dirHandle.queryPermission({ mode: 'readwrite' })) === 'granted' ||
           (await dirHandle.queryPermission({ mode: 'read' })) === 'granted') {
+        const isOnline = await verifyDriveConnected(dirHandle);
+        setOfflineBanner(!isOnline);
         await loadWorkspace(dirHandle, 'CACHE');
       } else {
+        setOfflineBanner(false);
         const curWs = workspacesList.find(w => w.id === activeWsId);
         document.getElementById('emptyState').style.display = 'flex';
         document.getElementById('videoGrid').innerHTML = '';
@@ -1029,6 +1118,35 @@
         `;
       }
     }
+
+    function setOfflineBanner(isOffline) {
+      const banner = document.getElementById('offlineDriveBanner');
+      if (!banner) return;
+      if (!isOffline) {
+        banner.style.display = 'none';
+        return;
+      }
+      const curWs = workspacesList.find(w => w.id === activeWsId);
+      const wsName = curWs ? curWs.name : 'Kho phim';
+      banner.textContent = `⚠️ Kho "${wsName}" đang ngoại tuyến — Bấm vào đây để thử kết nối lại`;
+      banner.style.display = 'block';
+    }
+
+    document.getElementById('offlineDriveBanner').onclick = async () => {
+      const dirHandle = await getActiveDirHandle();
+      if (!dirHandle) return;
+      try {
+        const perm = await dirHandle.requestPermission({ mode: 'read' });
+        if (perm === 'granted' && (await verifyDriveConnected(dirHandle))) {
+          setOfflineBanner(false);
+          await loadWorkspace(dirHandle, 'CACHE');
+        } else {
+          alert('⚠️ Ổ cứng vẫn chưa kết nối.');
+        }
+      } catch (e) {
+        alert('⚠️ Ổ cứng vẫn chưa kết nối.');
+      }
+    };
 
     async function verifyDriveConnected(dirHandle) {
       try {
@@ -3172,49 +3290,66 @@
     document.getElementById('quickSyncBtn').onclick = async () => {
       moreMenuDropdown.classList.remove('open');
       const dirHandle = await getActiveDirHandle();
-      if (!dirHandle) return addNewWorkspace();
+      if (!dirHandle) return alert('⚠️ Chưa có kho nào được chọn. Hãy bấm "➕ Thêm kho" trước!');
       try {
-        if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
-          if (!(await verifyDriveConnected(dirHandle))) {
-            alert('⚠️ Chưa cắm ổ cứng! Vui lòng kiểm tra cáp USB OTG.');
-            return;
-          }
-          await loadWorkspace(dirHandle, 'FAST_SYNC');
+        const perm = await dirHandle.requestPermission({ mode: 'read' });
+        if (perm !== 'granted') {
+          alert('🔒 Trình duyệt chưa cấp quyền đọc ổ cứng (trạng thái: ' + perm + '). Hãy bấm icon 📂 ngay cạnh tên kho để chọn lại thư mục.');
+          return;
         }
-      } catch (err) { alert('⚠️ Lỗi đọc dữ liệu từ kho hiện tại.'); }
+        if (!(await verifyDriveConnected(dirHandle))) {
+          alert('⚠️ Chưa cắm ổ cứng! Vui lòng kiểm tra cáp USB OTG.');
+          return;
+        }
+        await loadWorkspace(dirHandle, 'FAST_SYNC');
+      } catch (err) {
+        alert(`⚠️ Lỗi cập nhật nhanh (${err.name}): ${err.message}`);
+      }
     };
 
     document.getElementById('scanAndroidInboxBtn').onclick = async () => {
       moreMenuDropdown.classList.remove('open');
       const dirHandle = await getActiveDirHandle();
-      if (!dirHandle) return addNewWorkspace();
+      if (!dirHandle) return alert('⚠️ Chưa có kho nào được chọn. Hãy bấm "➕ Thêm kho" trước!');
       try {
-        if ((await dirHandle.requestPermission({ mode: 'read' })) === 'granted') {
-          if (!(await verifyDriveConnected(dirHandle))) {
-            alert('⚠️ Chưa cắm ổ cứng! Vui lòng kiểm tra cáp USB OTG.');
-            return;
-          }
-          await loadWorkspace(dirHandle, 'ANDROID_INBOX');
+        const perm = await dirHandle.requestPermission({ mode: 'read' });
+        if (perm !== 'granted') {
+          alert('🔒 Trình duyệt chưa cấp quyền đọc ổ cứng. Hãy bấm icon 📂 ngay cạnh tên kho để chọn lại thư mục.');
+          return;
         }
-      } catch (err) { alert('⚠️ Lỗi quét thư mục _Moi_tu_android.'); }
+        if (!(await verifyDriveConnected(dirHandle))) {
+          alert('⚠️ Chưa cắm ổ cứng! Vui lòng kiểm tra cáp USB OTG.');
+          return;
+        }
+        await loadWorkspace(dirHandle, 'ANDROID_INBOX');
+      } catch (err) {
+        alert(`⚠️ Lỗi quét _Moi_tu_android (${err.name}): ${err.message}`);
+      }
     };
 
     document.getElementById('rescanBtn').onclick = async () => {
       moreMenuDropdown.classList.remove('open');
       const dirHandle = await getActiveDirHandle();
-      if (!dirHandle) return addNewWorkspace();
+      if (!dirHandle) return alert('⚠️ Chưa có kho nào được chọn. Hãy bấm "➕ Thêm kho" trước!');
       try {
-        let perm = await dirHandle.requestPermission({ mode: 'readwrite' });
-        if (perm !== 'granted') perm = await dirHandle.requestPermission({ mode: 'read' });
-        if (perm === 'granted') {
-          if (!(await verifyDriveConnected(dirHandle))) {
-            alert('⚠️ Chưa cắm ổ cứng hoặc ổ cứng vừa bị ngắt kết nối! Vui lòng kiểm tra cáp USB OTG và thử lại.');
-            return;
-          }
-          await loadWorkspace(dirHandle, 'FULL_BG');
+        let perm = 'prompt';
+        if (!isAndroidDevice) {
+          perm = await dirHandle.requestPermission({ mode: 'readwrite' }).catch(() => 'prompt');
         }
+        if (perm !== 'granted') {
+          perm = await dirHandle.requestPermission({ mode: 'read' });
+        }
+        if (perm !== 'granted') {
+          alert('🔒 Trình duyệt chưa cấp quyền đọc ổ cứng. Hãy bấm icon 📂 ngay cạnh tên kho để chọn lại thư mục.');
+          return;
+        }
+        if (!(await verifyDriveConnected(dirHandle))) {
+          alert('⚠️ Chưa cắm ổ cứng hoặc ổ cứng vừa bị ngắt kết nối! Vui lòng kiểm tra cáp USB OTG và thử lại.');
+          return;
+        }
+        await loadWorkspace(dirHandle, 'FULL_BG');
       } catch (err) {
-        alert('⚠️ Không thể truy cập kho phim. Nếu bạn vừa đổi tên folder tổng, hãy bấm icon 📂 cạnh tên kho.');
+        alert(`⚠️ Lỗi quét toàn bộ (${err.name}): ${err.message}`);
       }
     };
     document.getElementById('emptyPickBtn').onclick = pickDirectory;
@@ -3658,6 +3793,120 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       renderHome();
     };
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+    // === LOGIC BUBBLE TAB HÌNH TRỤ DỌC (TỰ ẨN/HIỆN + KÉO THẢ + CUỘN DỌC) ===
+    (function initScrollBubble() {
+      const pill = document.getElementById('scrollBubblePill');
+      const sbTopBtn = document.getElementById('sbTopBtn');
+      const sbBottomBtn = document.getElementById('sbBottomBtn');
+      if (!pill) return;
+
+      // 1. Khôi phục vị trí & trạng thái thu gọn/mở rộng đã lưu
+      const savedTop = localStorage.getItem('mytube_sb_top');
+      const savedSide = localStorage.getItem('mytube_sb_side');
+      const savedExp = localStorage.getItem('mytube_sb_expanded') === 'true';
+
+      if (savedTop) pill.style.top = savedTop;
+      if (savedSide === 'left') pill.classList.add('snap-left');
+      if (savedExp) pill.classList.add('expanded');
+
+      // 2. Tự động nhận diện Chuột rời hoặc Extended Mode (>= 1024px)
+      let hasMouseDetected = false;
+      function updateBubbleVisibility() {
+        const isWatchOpen = document.getElementById('watchPage').classList.contains('open');
+        const isShortsOpen = document.getElementById('shortsPage').classList.contains('open');
+        if (isWatchOpen || isShortsOpen) {
+          pill.classList.remove('visible');
+          return;
+        }
+        const isExtendedOrDesktop = window.innerWidth >= 1024 || window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+        if (hasMouseDetected || isExtendedOrDesktop) {
+          pill.classList.add('visible');
+        } else {
+          pill.classList.remove('visible');
+        }
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'mouse' && !hasMouseDetected) {
+          hasMouseDetected = true;
+          updateBubbleVisibility();
+        } else if (e.pointerType === 'touch' && hasMouseDetected && window.innerWidth < 1024) {
+          hasMouseDetected = false;
+          updateBubbleVisibility();
+        }
+      }, { passive: true });
+
+      window.addEventListener('resize', updateBubbleVisibility);
+      updateBubbleVisibility();
+
+      // 3. Lăn con lăn chuột trên Bubble Tab -> Cuộn dọc toàn trang mượt mà (không bị kẹt vào dải ngang)
+      pill.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.scrollBy({ top: e.deltaY * 1.6, behavior: 'auto' });
+      }, { passive: false });
+
+      // 4. Hai nút bấm nhanh lên đầu / xuống cuối trang
+      sbTopBtn.onclick = (e) => {
+        e.stopPropagation();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+      sbBottomBtn.onclick = (e) => {
+        e.stopPropagation();
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+      };
+
+      // 5. Kéo thả tự do dọc 2 mép màn hình & Bấm để thu gọn / mở rộng
+      let isDragging = false, hasMoved = false, startY = 0, startTopPx = 0;
+
+      pill.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.target.closest('button')) return;
+        isDragging = true;
+        hasMoved = false;
+        pill.classList.add('dragging');
+        const rect = pill.getBoundingClientRect();
+        startY = e.clientY;
+        startTopPx = rect.top + rect.height / 2;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dy = e.clientY - startY;
+        if (Math.abs(dy) > 5) hasMoved = true;
+        if (!hasMoved) return;
+
+        // Giới hạn cao độ trong khung màn hình
+        const minTop = 60;
+        const maxTop = window.innerHeight - 60;
+        const clampedTop = Math.max(minTop, Math.min(maxTop, startTopPx + dy));
+        const topPct = ((clampedTop / window.innerHeight) * 100).toFixed(1) + '%';
+        pill.style.top = topPct;
+
+        // Tự động hít sang mép trái hoặc mép phải theo vị trí chuột
+        if (e.clientX < window.innerWidth * 0.35) {
+          pill.classList.add('snap-left');
+        } else if (e.clientX > window.innerWidth * 0.65) {
+          pill.classList.remove('snap-left');
+        }
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        pill.classList.remove('dragging');
+
+        if (hasMoved) {
+          // Lưu vị trí mới vào localStorage
+          localStorage.setItem('mytube_sb_top', pill.style.top || '50%');
+          localStorage.setItem('mytube_sb_side', pill.classList.contains('snap-left') ? 'left' : 'right');
+        } else if (!e.target.closest('button')) {
+          // Nếu chỉ bấm tại chỗ -> Thu gọn / Mở rộng dải cuộn dọc
+          const isNowExp = pill.classList.toggle('expanded');
+          localStorage.setItem('mytube_sb_expanded', isNowExp);
+        }
+      });
+    })();
     initDB().then(restoreLastDirectory);
   </script>
 </body>
