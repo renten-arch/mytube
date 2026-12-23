@@ -312,13 +312,22 @@
       font-size: 0.78rem; font-weight: 600; color: var(--subtext);
       background: var(--chip-bg); padding: 2px 8px; border-radius: 12px;
     }
-    .channel-shelf {
+   .channel-shelf {
       grid-column: 1 / -1;
+      min-width: 0;
+      width: 100%;
+      overflow: hidden;
       display: flex; flex-direction: column; gap: 10px;
       padding: 6px 0 12px;
       border-bottom: 1px solid #222;
     }
     .channel-shelf:last-child { border-bottom: none; }
+    .channel-shelf .new-row {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      width: 100%;
+    }
     .channel-shelf-head {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
@@ -1204,6 +1213,17 @@
     let sessionRootHandle = null;
     let sessionRootWsId = null;
     const sessionDirCache = new Map();
+
+    async function getActiveDirHandle() {
+      if (!activeWsId) return null;
+      if (sessionRootHandle && sessionRootWsId === activeWsId) return sessionRootHandle;
+      const h = await dbGet('handles', `dir_${activeWsId}`);
+      if (h) {
+        sessionRootHandle = h;
+        sessionRootWsId = activeWsId;
+      }
+      return h;
+    }
 
     function clearSessionHandleCache() {
       sessionRootHandle = null;
@@ -2096,8 +2116,8 @@
           const thumbWrap = item.querySelector('.thumb-wrap');
           const imgEl = item.querySelector('img');
           if (!vid.thumbUrl && vid.thumbHandle) {
-            enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
-          }
+              enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
+            }
           thumbWrap.onclick = (e) => {
             e.stopPropagation();
             activePreviewThumb === thumbWrap ? stopActivePreview() : runPreviewOnElement(thumbWrap, vid);
