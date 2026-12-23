@@ -927,8 +927,11 @@
               <div style="font-size:0.78rem; color:var(--subtext);" id="watchSubInfo"></div>
             </div>
           </div>
-          <button class="fav-btn" id="watchMoveChBtn" title="Chuyển kênh">📁 Chuyển kênh</button>
-          <button class="fav-btn" id="watchFavBtn">🤍 Thích</button>
+          <!-- === BỌC CHUNG 2 NÚT VÀO CÙNG 1 NHÓM BÊN PHẢI === -->
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button class="fav-btn" id="watchMoveChBtn" title="Chuyển kênh">📁 Chuyển kênh</button>
+            <button class="fav-btn" id="watchFavBtn">🤍 Thích</button>
+          </div>
         </div>
 
         <div class="desc-box" id="descBox">
@@ -1178,18 +1181,6 @@
     }
 
     function renderWorkspaceUI() {
-      const sel = document.getElementById('workspaceSelect');
-      const badge = document.getElementById('activeWsBadge');
-      if (!workspacesList.length) {
-        sel.innerHTML = '<option value="">(Chưa có kho nào)</option>';
-        badge.style.display = 'none';
-        return;
-      }
-      sel.innerHTML = workspacesList.map(w =>
-        `<option value="${w.id}" ${w.id === activeWsId ? 'selected' : ''}>📦 ${escapeHtml(w.name)}</option>`
-      ).join('');
-
-      const curWs = workspacesList.find(w => w.id === activeWsId);
       if (curWs) {
         badge.textContent = curWs.name;
         badge.style.display = 'inline-block';
@@ -1198,18 +1189,7 @@
       }
     }
 
-    async function getActiveDirHandle() {
-      if (!activeWsId) return null;
-      if (sessionRootHandle && sessionRootWsId === activeWsId) return sessionRootHandle;
-      const h = await dbGet('handles', `dir_${activeWsId}`);
-      if (h) {
-        sessionRootHandle = h;
-        sessionRootWsId = activeWsId;
-      }
-      return h;
-    }
-
-    // Bộ nhớ đệm con trỏ thư mục trong phiên làm việc (tránh gọi SAF lặp lại hàng trăm lần)
+    // Bộ nhớ đệm con trỏ thư mục trong phiên làm việc
     let sessionRootHandle = null;
     let sessionRootWsId = null;
     const sessionDirCache = new Map();
@@ -1239,7 +1219,6 @@
       if (parts.length > 0) {
         const dirKey = `${activeWsId}:${parts.join('/')}`;
         if (!sessionDirCache.has(dirKey)) {
-          // Lưu ngay Promise đang mở thư mục để các luồng song song đầu tiên chờ chung, không gọi chồng lệnh
           const dirPromise = (async () => {
             let d = rootHandle;
             for (let i = 0; i < parts.length; i++) {
@@ -1259,7 +1238,7 @@
       return await cur.getFileHandle(fileName);
     }
 
-    // Hàng đợi đọc ảnh bìa tối đa 2 luồng đồng thời & tự nhường 100% đường truyền khi mở xem phim
+    // Hàng đợi đọc ảnh bìa tối đa 2 luồng đồng thời & tự đồng bộ mọi thẻ <img> qua data-vfile
     const imgTaskQueue = [];
     let activeImgWorkers = 0;
     const MAX_CONCURRENT_IMG_READS = 2;
@@ -1276,21 +1255,46 @@
       }
     }
 
-    function enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl = null, attempt = 0) {
+    function applyThumbUrlToAllMatchingImgs(fileName, url) {
+      document.querySelectorAll('img[data-vfile]').forEach(el => {
+        if (el.dataset.vfile === fileName) el.src = url;
+      });
+    }
+
+    function enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl = null, attempt = 0, vidObj = null) {
       if (!handleOrPath || !imgEl) return;
+      const targetFileName = vidObj ? vidObj.fileName : (imgEl.dataset.vfile || '');
+
+      if (vidObj) {
+        if (vidObj.thumbUrl) {
+          imgEl.src = vidObj.thumbUrl;
+          return;
+        }
+        if (vidObj._thumbLoading && attempt === 0) return;
+        vidObj._thumbLoading = true;
+      }
+
       imgTaskQueue.push(async () => {
-        if (!document.body.contains(imgEl)) return;
         try {
           const f = await readFileSmart(handleOrPath);
           const url = URL.createObjectURL(f);
-          imgEl.src = url;
+          if (vidObj) {
+            vidObj.thumbUrl = url;
+            vidObj._thumbLoading = false;
+          }
           if (onLoadedUrl) onLoadedUrl(url);
+          if (targetFileName) {
+            applyThumbUrlToAllMatchingImgs(targetFileName, url);
+          } else if (document.body.contains(imgEl)) {
+            imgEl.src = url;
+          }
         } catch (e) {
-          // Nếu 2 luồng đầu tiên đọc sớm lúc dirHandle vừa khởi tạo bị vấp -> Tự động thử lại sau 350ms / 800ms
-          if (attempt < 2 && document.body.contains(imgEl)) {
+          if (attempt < 2) {
             setTimeout(() => {
-              enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl, attempt + 1);
+              enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl, attempt + 1, vidObj);
             }, attempt === 0 ? 350 : 800);
+          } else if (vidObj) {
+            vidObj._thumbLoading = false;
           }
         }
       });
@@ -2186,7 +2190,6 @@
       renderHome();
     }
             function renderHome() {
-              imgTaskQueue.length = 0;
       const q = searchQuery.toLowerCase().trim();
       const libBar = document.getElementById('libHeaderBar');
       const wikiBox = document.getElementById('wikiContainer');
@@ -2309,14 +2312,9 @@
       const inProgress = allVideos.filter(v => !v.isShort && v.progress > 3 && (v.duration === 0 || (v.progress / v.duration) < 0.9));
       if (inProgress.length && activeChannel === 'ALL' && !isSearchingOrAdv) {
         cwSec.style.display = 'block';
-        cwRow.innerHTML = '';
-        inProgress.slice(0, 12).forEach((vid) => {
-          const pct = vid.duration > 0 ? Math.min(100, (vid.progress / vid.duration) * 100) : 5;
-          const item = document.createElement('div');
-          item.className = 'cw-card';
-          item.innerHTML = `
+         item.innerHTML = `
             <div class="thumb-wrap">
-              <img src="${vid.thumbUrl || ''}" alt="" draggable="false" />
+              <img data-vfile="${escapeAttr(vid.fileName)}" src="${vid.thumbUrl || ''}" alt="" draggable="false" />
               ${renderQualityBadgeHtml(vid.quality)}
               <span class="duration-badge">${formatTime(vid.duration)}</span>
               <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
@@ -2325,7 +2323,7 @@
           `;
           const imgEl = item.querySelector('img');
           if (!vid.thumbUrl && vid.thumbHandle) {
-            enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
+            enqueueThumbLoad(vid.thumbHandle, imgEl, null, 0, vid);
           }
           // Bấm vào bất kỳ vị trí nào trên thẻ Tiếp tục xem -> Mở phát video ngay lập tức
           item.onclick = () => { stopActivePreview(); openWatchPage(vid, inProgress); };
@@ -2343,14 +2341,9 @@
       if (allNewVideos.length && activeChannel === 'ALL' && !isSearchingOrAdv) {
         newSec.style.display = 'block';
         document.getElementById('seeAllNewBtn').textContent = `Xem tất cả (${allNewVideos.length})`;
-        newRow.innerHTML = '';
-
-        allNewVideos.slice(0, 20).forEach(vid => {
-          const item = document.createElement('div');
-          item.className = 'new-card';
-          item.innerHTML = `
+        item.innerHTML = `
             <div class="thumb-wrap">
-              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+              <img data-vfile="${escapeAttr(vid.fileName)}" src="${vid.thumbUrl || ''}" alt="" draggable="false" />
               <span class="new-badge">NEW</span>
               ${renderQualityBadgeHtml(vid.quality)}
               <span class="duration-badge">${formatTime(vid.duration)}</span>
@@ -2361,7 +2354,7 @@
           const thumbWrap = item.querySelector('.thumb-wrap');
           const imgEl = item.querySelector('img');
           if (!vid.thumbUrl && vid.thumbHandle) {
-            enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
+            enqueueThumbLoad(vid.thumbHandle, imgEl, null, 0, vid);
           }
           thumbWrap.onclick = (e) => {
             e.stopPropagation();
@@ -2414,15 +2407,9 @@
 
       if (shortsToShow.length > 0) {
         shortsSec.style.display = 'block';
-        shortsRow.innerHTML = '';
-        const sliceLimit = isSearchingOrAdv ? shortsToShow.length : 20;
-
-        shortsToShow.slice(0, sliceLimit).forEach((vid, idx) => {
-          const item = document.createElement('div');
-          item.className = 'short-card';
-          item.innerHTML = `
+        item.innerHTML = `
             <div class="short-thumb-wrap">
-              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+              <img data-vfile="${escapeAttr(vid.fileName)}" src="${vid.thumbUrl || ''}" alt="" draggable="false" />
               ${vid.progress === 0 ? `<span class="new-badge">NEW</span>` : ''}
               ${renderQualityBadgeHtml(vid.quality)}
               <span class="duration-badge">${formatTime(vid.duration)}</span>
@@ -2431,7 +2418,7 @@
           `;
           const imgEl = item.querySelector('img');
           if (!vid.thumbUrl && vid.thumbHandle) {
-            enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
+            enqueueThumbLoad(vid.thumbHandle, imgEl, null, 0, vid);
           }
           item.onclick = () => { stopActivePreview(); openShortsPlayer(shortsToShow, idx); };
           shortsRow.appendChild(item);
@@ -2515,9 +2502,9 @@
             const isNew = vid.progress === 0;
             const item = document.createElement('div');
             item.className = 'new-card';
-            item.innerHTML = `
+           item.innerHTML = `
               <div class="thumb-wrap">
-                <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+                <img data-vfile="${escapeAttr(vid.fileName)}" src="${vid.thumbUrl || ''}" alt="" draggable="false" />
                 ${isNew ? `<span class="new-badge">NEW</span>` : ''}
                 ${renderQualityBadgeHtml(vid.quality)}
                 <span class="duration-badge">${formatTime(vid.duration)}</span>
@@ -2528,7 +2515,7 @@
             const thumbWrap = item.querySelector('.thumb-wrap');
             const imgEl = item.querySelector('img');
             if (!vid.thumbUrl && vid.thumbHandle) {
-              enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
+              enqueueThumbLoad(vid.thumbHandle, imgEl, null, 0, vid);
             }
             thumbWrap.onclick = (e) => {
               e.stopPropagation();
@@ -2592,13 +2579,14 @@
           : `<div class="yt-avatar">${escapeHtml(vid.channel.charAt(0).toUpperCase())}</div>`;
 
         // Nếu là Shorts -> dùng khung đứng 9:16 (short-thumb-wrap), ngược lại dùng khung ngang 16:9 (thumb-wrap)
-        const wrapClass = vid.isShort ? 'short-thumb-wrap' : 'thumb-wrap';
+                const wrapClass = vid.isShort ? 'short-thumb-wrap' : 'thumb-wrap';
 
         card.innerHTML = `
           <div class="${wrapClass}">
-            <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+            <img data-vfile="${escapeAttr(vid.fileName)}" src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
             <div class="select-check">✓</div>
             ${isNew ? `<span class="new-badge">NEW</span>` : ''}
+            ${renderQualityBadgeHtml(vid.quality)}
             <span class="duration-badge">${formatTime(vid.duration)}</span>
             ${vid.isShort ? '' : `<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>`}
           </div>
@@ -2610,15 +2598,10 @@
             </div>
           </div>
         `;
-
         if (!vid.thumbUrl && vid.thumbHandle) {
-          readFileSmart(vid.thumbHandle).then(f => {
-            vid.thumbUrl = URL.createObjectURL(f);
-            const imgEl = card.querySelector(`.${wrapClass} img`);
-            if (imgEl) imgEl.src = vid.thumbUrl;
-          }).catch(() => {});
+          const imgEl = card.querySelector(`.${wrapClass} img`);
+          enqueueThumbLoad(vid.thumbHandle, imgEl, null, 0, vid);
         }
-
         // Nhấn giữ 450ms để bật chế độ chọn nhiều
         let holdSelectTimer = null;
         let justTriggeredHold = false;
