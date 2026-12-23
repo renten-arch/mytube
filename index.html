@@ -653,50 +653,50 @@
     }
     #offlineDriveBanner:hover { background: rgba(255, 179, 0, 0.25); }
 
-    /* === THÊM CSS BUBBLE TAB HÌNH TRỤ DỌC CUỘN TRANG === */
+    /* === BUBBLE TAB HÌNH TRỤ DỌC CUỘN TRANG (CHỈ HIỆN KHI DÙNG CHUỘT / EXTENDED) === */
     #scrollBubblePill {
       position: fixed;
       top: 50%;
-      right: 4px;
+      right: 6px;
       transform: translateY(-50%);
       z-index: 85;
-      width: 22px;
-      height: 72px;
+      width: 24px;
+      height: 64px;
       border-radius: 12px;
-      background: rgba(36, 36, 36, 0.78);
+      background: rgba(34, 34, 34, 0.82);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.22);
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
       color: #fff;
-      display: none; /* Mặc định ẩn hoàn toàn khi dùng cảm ứng */
+      display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       user-select: none;
       cursor: grab;
-      transition: width 0.2s, height 0.2s, background 0.2s, border-radius 0.2s;
+      transition: width 0.18s ease, height 0.18s ease, background 0.18s ease, border-radius 0.18s ease;
     }
     #scrollBubblePill.visible { display: flex; }
     #scrollBubblePill:hover {
-      background: rgba(50, 50, 50, 0.92);
+      background: rgba(48, 48, 48, 0.94);
       border-color: rgba(255, 255, 255, 0.45);
     }
     #scrollBubblePill.dragging { cursor: grabbing; transition: none; }
-    #scrollBubblePill.snap-left { right: auto; left: 4px; }
+    #scrollBubblePill.snap-left { right: auto; left: 6px; }
 
-    /* Trạng thái mở rộng: Giãn thành dải cuộn dọc 65% chiều cao màn hình */
+    /* Trạng thái mở rộng: Thanh trụ gọn 36px x 180px xếp đều 3 phần */
     #scrollBubblePill.expanded {
-      width: 34px;
-      height: 65vh;
-      border-radius: 17px;
-      justify-content: space-between;
-      padding: 8px 0;
-      background: rgba(24, 24, 24, 0.72);
+      width: 36px;
+      height: 180px;
+      border-radius: 18px;
+      justify-content: space-evenly;
+      padding: 6px 0;
+      background: rgba(26, 26, 26, 0.88);
     }
     .sb-nav-btn {
       display: none;
-      width: 26px;
-      height: 26px;
+      width: 28px;
+      height: 28px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.14);
       color: #fff;
@@ -713,8 +713,8 @@
       color: #ddd;
       pointer-events: none;
       line-height: 1;
+      padding: 4px 0;
     }
-    /* Ẩn khi đang mở trình phát toàn màn hình */
     body.modal-open #scrollBubblePill { display: none !important; }
   </style>
 </head>
@@ -4270,14 +4270,14 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
     };
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
-    // === LOGIC BUBBLE TAB HÌNH TRỤ DỌC (TỰ ẨN/HIỆN + KÉO THẢ + CUỘN DỌC) ===
+    // === LOGIC BUBBLE TAB HÌNH TRỤ DỌC (THUẦN CHUỘT / EXTENDED MODE) ===
     (function initScrollBubble() {
       const pill = document.getElementById('scrollBubblePill');
       const sbTopBtn = document.getElementById('sbTopBtn');
       const sbBottomBtn = document.getElementById('sbBottomBtn');
       if (!pill) return;
 
-      // 1. Khôi phục vị trí & trạng thái thu gọn/mở rộng đã lưu
+      // Khôi phục vị trí & trạng thái đã lưu
       const savedTop = localStorage.getItem('mytube_sb_top');
       const savedSide = localStorage.getItem('mytube_sb_side');
       const savedExp = localStorage.getItem('mytube_sb_expanded') === 'true';
@@ -4286,17 +4286,18 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       if (savedSide === 'left') pill.classList.add('snap-left');
       if (savedExp) pill.classList.add('expanded');
 
-      // 2. Tự động nhận diện Chuột rời hoặc Extended Mode (>= 1024px)
-      let hasMouseDetected = false;
+      // Chỉ hiện khi nhúc nhích chuột vật lý hoặc màn hình rộng >= 1024px (ẩn hoàn toàn trên điện thoại cảm ứng)
+      let hasPhysicalMouse = false;
       function updateBubbleVisibility() {
         const isWatchOpen = document.getElementById('watchPage').classList.contains('open');
         const isShortsOpen = document.getElementById('shortsPage').classList.contains('open');
-        if (isWatchOpen || isShortsOpen) {
+        const isAdvOpen = document.getElementById('advancedSearchPage')?.classList.contains('open');
+        if (isWatchOpen || isShortsOpen || isAdvOpen) {
           pill.classList.remove('visible');
           return;
         }
-        const isExtendedOrDesktop = window.innerWidth >= 1024 || window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-        if (hasMouseDetected || isExtendedOrDesktop) {
+        const isWideDesktop = window.innerWidth >= 1024;
+        if (hasPhysicalMouse || isWideDesktop) {
           pill.classList.add('visible');
         } else {
           pill.classList.remove('visible');
@@ -4304,11 +4305,11 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       }
 
       window.addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'mouse' && !hasMouseDetected) {
-          hasMouseDetected = true;
+        if (e.pointerType === 'mouse' && !hasPhysicalMouse) {
+          hasPhysicalMouse = true;
           updateBubbleVisibility();
-        } else if (e.pointerType === 'touch' && hasMouseDetected && window.innerWidth < 1024) {
-          hasMouseDetected = false;
+        } else if (e.pointerType === 'touch' && hasPhysicalMouse) {
+          hasPhysicalMouse = false;
           updateBubbleVisibility();
         }
       }, { passive: true });
@@ -4316,14 +4317,13 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       window.addEventListener('resize', updateBubbleVisibility);
       updateBubbleVisibility();
 
-      // 3. Lăn con lăn chuột trên Bubble Tab -> Cuộn dọc toàn trang mượt mà (không bị kẹt vào dải ngang)
+      // Lăn chuột trên Bubble Tab -> Cuộn dọc toàn trang mượt mà
       pill.addEventListener('wheel', (e) => {
         e.preventDefault();
         e.stopPropagation();
         window.scrollBy({ top: e.deltaY * 1.6, behavior: 'auto' });
       }, { passive: false });
 
-      // 4. Hai nút bấm nhanh lên đầu / xuống cuối trang
       sbTopBtn.onclick = (e) => {
         e.stopPropagation();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4333,11 +4333,12 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
         window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
       };
 
-      // 5. Kéo thả tự do dọc 2 mép màn hình & Bấm để thu gọn / mở rộng
+      // Kéo thả thuần chuột dọc 2 mép màn hình & Bấm để thu gọn / mở rộng
       let isDragging = false, hasMoved = false, startY = 0, startTopPx = 0;
 
       pill.addEventListener('mousedown', (e) => {
         if (e.button !== 0 || e.target.closest('button')) return;
+        e.preventDefault();
         isDragging = true;
         hasMoved = false;
         pill.classList.add('dragging');
@@ -4352,14 +4353,11 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
         if (Math.abs(dy) > 5) hasMoved = true;
         if (!hasMoved) return;
 
-        // Giới hạn cao độ trong khung màn hình
-        const minTop = 60;
-        const maxTop = window.innerHeight - 60;
+        const minTop = 100;
+        const maxTop = window.innerHeight - 100;
         const clampedTop = Math.max(minTop, Math.min(maxTop, startTopPx + dy));
-        const topPct = ((clampedTop / window.innerHeight) * 100).toFixed(1) + '%';
-        pill.style.top = topPct;
+        pill.style.top = ((clampedTop / window.innerHeight) * 100).toFixed(1) + '%';
 
-        // Tự động hít sang mép trái hoặc mép phải theo vị trí chuột
         if (e.clientX < window.innerWidth * 0.35) {
           pill.classList.add('snap-left');
         } else if (e.clientX > window.innerWidth * 0.65) {
@@ -4373,11 +4371,9 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
         pill.classList.remove('dragging');
 
         if (hasMoved) {
-          // Lưu vị trí mới vào localStorage
           localStorage.setItem('mytube_sb_top', pill.style.top || '50%');
           localStorage.setItem('mytube_sb_side', pill.classList.contains('snap-left') ? 'left' : 'right');
         } else if (!e.target.closest('button')) {
-          // Nếu chỉ bấm tại chỗ -> Thu gọn / Mở rộng dải cuộn dọc
           const isNowExp = pill.classList.toggle('expanded');
           localStorage.setItem('mytube_sb_expanded', isNowExp);
         }
