@@ -1550,6 +1550,7 @@
     }
 
     let isBackgroundScanning = false;
+    let isHydratingHandles = false;
     let scanBannerHideTimer = null;
 
     function updateScanBanner(text, counterText = '', state = 'RUNNING') {
@@ -1573,6 +1574,147 @@
         scanBannerHideTimer = setTimeout(() => {
           banner.classList.remove('open', 'done');
         }, 2800);
+      }
+    }
+
+    // Tiến trình nền tự động quy đổi chuỗi relPath thành FileSystemFileHandle thật và lưu bền vững vào IndexedDB
+    async function hydrateHandlesInBackground(rootHandle, wsKey) {
+      if (isHydratingHandles || isBackgroundScanning) return;
+      isHydratingHandles = true;
+
+      try {
+        const cached = await dbGet('cache', wsKey);
+        if (!cached) return;
+
+        let videoFiles = cached.videoFiles || [];
+        let thumbMap = cached.thumbMap || {};
+        let previewMapLocal = cached.previewMap || {};
+        let avatarHandles = cached.avatarHandles || {};
+        let actorPhotoHandles = cached.actorPhotoHandles || {};
+        let tagPhotoHandles = cached.tagPhotoHandles || {};
+
+        // Gom tất cả các mục đang là chuỗi relPath (chưa có FileSystemFileHandle thật)
+        const pendingTasks = [];
+
+        videoFiles.forEach((vf) => {
+          if (typeof vf.handle === 'string') {
+            pendingTasks.push(async () => {
+              const fh = await resolveHandleByRelPath(rootHandle, vf.handle);
+              vf.handle = fh;
+              const liveVid = allVideos.find(v => v.fileName.toLowerCase() === vf.fileName.toLowerCase());
+              if (liveVid) liveVid.fileHandle = fh;
+            });
+          }
+        });
+
+        Object.entries(thumbMap).forEach(([k, val]) => {
+          if (typeof val === 'string') {
+            pendingTasks.push(async () => {
+              const fh = await resolveHandleByRelPath(rootHandle, val);
+              thumbMap[k] = fh;
+              const liveVid = allVideos.find(v => v.baseName.toLowerCase() === k);
+              if (liveVid) liveVid.thumbHandle = fh;
+            });
+          }
+        });
+
+        Object.entries(previewMapLocal).forEach(([k, val]) => {
+          if (typeof val === 'string') {
+            pendingTasks.push(async () => {
+              const fh = await resolveHandleByRelPath(rootHandle, val);
+              previewMapLocal[k] = fh;
+              previewMap[k] = fh;
+            });
+          }
+        });
+
+        Object.entries(avatarHandles).forEach(([k, val]) => {
+          if (typeof val === 'string') {
+            pendingTasks.push(async () => {
+              avatarHandles[k] = await resolveHandleByRelPath(rootHandle, val);
+            });
+          }
+        });
+
+        Object.entries(tagPhotoHandles).forEach(([k, val]) => {
+          if (typeof val === 'string') {
+            pendingTasks.push(async () => {
+              const fh = await resolveHandleByRelPath(rootHandle, val);
+              tagPhotoHandles[k] = fh;
+              tagPhotoHandles[k] = fh;
+            });
+          }
+        });
+
+        Object.entries(actorPhotoHandles).forEach(([k, obj]) => {
+          if (!obj) return;
+          if (typeof obj.main === 'string') {
+            pendingTasks.push(async () => {
+              const fh = await resolveHandleByRelPath(rootHandle, obj.main);
+              obj.main = fh;
+              if (actorPhotoHandles[k]) actorPhotoHandles[k].main = fh;
+            });
+          }
+          if (Array.isArray(obj.subs)) {
+            obj.subs.forEach((subVal, idx) => {
+              if (typeof subVal === 'string') {
+                pendingTasks.push(async () => {
+                  const fh = await resolveHandleByRelPath(rootHandle, subVal);
+                  obj.subs[idx] = fh;
+                  if (actorPhotoHandles[k] && actorPhotoHandles[k].subs) actorPhotoHandles[k].subs[idx] = fh;
+                });
+              }
+            });
+          }
+        });
+
+        if (pendingTasks.length === 0) return;
+
+        const total = pendingTasks.length;
+        let doneCount = 0;
+        let lastSaveCheckpoint = 0;
+
+        const saveHydrationProgress = async () => {
+          const latest = (await dbGet('cache', wsKey)) || cached;
+          await dbPut('cache', {
+            ...latest,
+            videoFiles,
+            thumbMap,
+            previewMap: previewMapLocal,
+            avatarHandles,
+            actorPhotoHandles,
+            tagPhotoHandles
+          }, wsKey);
+        };
+
+        // Chạy tuần tự từng cặp 2 tệp (Concurrency = 2), tự dừng nếu đang mở xem video hoặc đổi kho
+        for (let i = 0; i < total; i += 2) {
+          if (`data_${activeWsId}` !== wsKey) break;
+
+          while (isWatchingNow || activePreviewThumb) {
+            updateScanBanner('⏸ Tạm dừng đồng bộ tệp để ưu tiên phát video...', `${doneCount}/${total}`);
+            await new Promise(r => setTimeout(r, 700));
+          }
+
+          const batch = pendingTasks.slice(i, i + 2);
+          await Promise.all(batch.map(fn => fn().catch(() => {})));
+          doneCount = Math.min(total, i + batch.length);
+
+          if (doneCount % 10 === 0 || doneCount === total) {
+            updateScanBanner('🔗 Đang tối ưu kết nối trực tiếp cho Android...', `${doneCount} / ${total} tệp`);
+          }
+
+          // Lưu định kỳ mỗi 60 tệp để không mất tiến độ nếu người dùng thoát app giữa chừng
+          if (doneCount - lastSaveCheckpoint >= 60) {
+            lastSaveCheckpoint = doneCount;
+            await saveHydrationProgress();
+          }
+        }
+
+        await saveHydrationProgress();
+        updateScanBanner('✅ Đã tối ưu xong kết nối trực tiếp! Các lần mở sau sẽ chạy tức thì.', `${doneCount} tệp`, 'DONE');
+      } finally {
+        isHydratingHandles = false;
       }
     }
 
@@ -1631,63 +1773,60 @@
         if (scanMode === 'FAST_SYNC') {
           if (manifestText) {
             try {
-              updateScanBanner('⚡ Đang phân tích bản đồ mục lục...', 'Bước 2/2');
+              updateScanBanner('⚡ Đang đối chiếu đường dẫn thay đổi...', 'Bước 2/2');
               const idxData = JSON.parse(manifestText);
               const oldMap = new Map(videoFiles.map(v => [v.fileName.toLowerCase(), v]));
+
+              // Chỉ quy đổi lại những video mới hoặc vừa bị đổi folder; giữ nguyên FileSystemFileHandle cũ nếu đường dẫn không đổi
               videoFiles = (idxData.videos || []).map(item => {
                 const low = item.fileName.toLowerCase();
                 const existing = oldMap.get(low);
+                const keepOldHandle = existing && existing.relPath === item.relPath && existing.handle && typeof existing.handle !== 'string';
                 return {
                   fileName: item.fileName,
                   baseName: item.baseName,
                   folderChannel: item.channel || 'Kho Phim',
                   isShortFolder: !!item.isShortFolder,
                   relPath: item.relPath,
-                  handle: (existing && existing.relPath === item.relPath && existing.handle)
-                    ? existing.handle
-                    : item.relPath
+                  handle: keepOldHandle ? existing.handle : item.relPath
                 };
               });
 
-              thumbMap = {};
-              (idxData.thumbs || []).forEach(name => {
-                const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-                thumbMap[base] = `Thumbnails/${name}`;
-              });
+              const mergeAssetMap = (oldObj, namesList, folderPrefix) => {
+                const nextObj = {};
+                (namesList || []).forEach(name => {
+                  const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                  const relP = `${folderPrefix}/${name}`;
+                  const prev = oldObj[base];
+                  nextObj[base] = (prev && typeof prev !== 'string' && prev.name === name) ? prev : relP;
+                });
+                return nextObj;
+              };
 
-              previewMap = {};
-              (idxData.previews || []).forEach(name => {
-                const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-                previewMap[base] = `Previews/${name}`;
-              });
+              thumbMap = mergeAssetMap(thumbMap, idxData.thumbs, 'Thumbnails');
+              previewMap = mergeAssetMap(previewMap, idxData.previews, 'Previews');
+              avatarHandles = mergeAssetMap(avatarHandles, idxData.avatars, 'Avatars');
+              tagPhotoHandles = mergeAssetMap(tagPhotoHandles, idxData.tags, 'Tags');
 
-              avatarHandles = {};
-              (idxData.avatars || []).forEach(name => {
-                const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-                avatarHandles[base] = `Avatars/${name}`;
-              });
-
-              actorPhotoHandles = {};
+              const nextActors = {};
               (idxData.actors || []).forEach(name => {
                 const base = name.replace(/\.[^/.]+$/, '').trim();
                 const subM = base.match(/^(.+)_([1-4])$/);
                 const relP = `Actors/${name}`;
                 if (subM) {
                   const k = subM[1].trim().toLowerCase();
-                  if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
-                  actorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = relP;
+                  if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
+                  const idx = parseInt(subM[2], 10) - 1;
+                  const prevSub = actorPhotoHandles[k]?.subs?.[idx];
+                  nextActors[k].subs[idx] = (prevSub && typeof prevSub !== 'string' && prevSub.name === name) ? prevSub : relP;
                 } else {
                   const k = base.toLowerCase();
-                  if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
-                  actorPhotoHandles[k].main = relP;
+                  if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
+                  const prevMain = actorPhotoHandles[k]?.main;
+                  nextActors[k].main = (prevMain && typeof prevMain !== 'string' && prevMain.name === name) ? prevMain : relP;
                 }
               });
-
-              tagPhotoHandles = {};
-              (idxData.tags || []).forEach(name => {
-                const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-                tagPhotoHandles[base] = `Tags/${name}`;
-              });
+              actorPhotoHandles = nextActors;
             } catch (e) {
               updateScanBanner('', '', 'HIDDEN');
               alert('⚠️ Tệp manifest_index.json bị lỗi định dạng: ' + e.message);
@@ -1704,10 +1843,6 @@
             videoFiles, androidInboxFiles, thumbMap, previewMap, csvMap, avatarHandles,
             actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
           }, wsKey);
-        }
-
-        if (scanMode === 'FAST_SYNC') {
-          updateScanBanner(`✅ Cập nhật nhanh hoàn tất!`, `${videoFiles.length} video`, 'DONE');
         }
       }
 
@@ -1828,6 +1963,9 @@
 
       if (scanMode === 'ANDROID_INBOX') {
         fillMissingMetadata();
+      } else if (scanMode === 'CACHE' || scanMode === 'FAST_SYNC') {
+        // Tự động quy đổi nốt các chuỗi relPath còn lại sang FileSystemFileHandle thật dưới nền
+        hydrateHandlesInBackground(rootHandle, wsKey);
       }
     }
 
@@ -2080,9 +2218,15 @@
         while (isWatchingNow) {
           await new Promise(r => setTimeout(r, 800));
         }
-        try {
-          const file = await readFileSmart(vid.fileHandle);
-          const url = URL.createObjectURL(file);
+
+      try {
+        const file = await readFileSmart(vid.fileHandle);
+        if (typeof vid.fileHandle === 'string') {
+          const root = await getActiveDirHandle();
+          if (root) resolveHandleByRelPath(root, vid.fileHandle).then(fh => { vid.fileHandle = fh; }).catch(() => {});
+        }
+        if (activePreviewThumb !== container) return;
+        previewUrl = URL.createObjectURL(file);
           await new Promise((resolve) => {
             tempVid.src = url;
             tempVid.onloadedmetadata = () => {
