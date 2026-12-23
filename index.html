@@ -1899,10 +1899,11 @@
     }
  
     // --- CSV Parsers & Actor Alias Resolver ---
-    function parseFilmsCSV(text) {
+        function parseFilmsCSV(text) {
       const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
       if (lines.length < 2) return {};
-      const headers = parseCSVLine(lines[0]).map(h => h.trim().toLowerCase());
+      // Làm sạch triệt để dấu ngoặc kép, khoảng trắng và ký tự ẩn ở tên cột tiêu đề
+      const headers = parseCSVLine(lines[0]).map(h => h.replace(/^["'\s\uFEFF]+|["'\s]+$/g, '').toLowerCase());
       const map = {};
       for (let i = 1; i < lines.length; i++) {
         const cols = parseCSVLine(lines[i]);
@@ -1912,7 +1913,6 @@
       }
       return map;
     }
-
     function parseActorsCSV(text) {
       const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
       if (lines.length < 2) return;
