@@ -406,12 +406,84 @@
     .ws-action-row button {
       flex: 1; padding: 6px 8px; border-radius: 8px; font-size: 0.78rem; justify-content: center;
     }
+  
     .ws-active-badge {
       font-size: 0.72rem; background: rgba(255, 42, 85, 0.22); color: #ff809b;
       border: 1px solid rgba(255, 42, 85, 0.4); padding: 2px 7px; border-radius: 8px;
       font-weight: 700; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       display: none;
     }
+
+    /* === THÊM CSS THANH TÌM KIẾM, GỢI Ý 4 NHÓM & MÀN HÌNH LỌC NÂNG CAO === */
+    .search-box-wrap {
+      position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px;
+    }
+    .search-suggest-drop {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 85;
+      background: #222; border: 1px solid #3c3c3c; border-radius: 12px;
+      max-height: 62vh; overflow-y: auto; box-shadow: 0 10px 28px rgba(0,0,0,0.85);
+      display: none; flex-direction: column; padding: 6px;
+    }
+    .search-suggest-drop.open { display: flex; }
+    .sug-group-label {
+      font-size: 0.72rem; font-weight: 700; color: var(--subtext);
+      padding: 6px 10px 3px; text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    .sug-item {
+      padding: 8px 10px; border-radius: 8px; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 0.86rem; color: #f1f1f1;
+    }
+    .sug-item:hover { background: #333; }
+    .sug-sub { font-size: 0.75rem; color: var(--subtext); white-space: nowrap; }
+
+    /* Màn hình Tìm kiếm chuyên sâu toàn màn hình */
+    #advancedSearchPage {
+      position: fixed; inset: 0; z-index: 95; background: var(--bg);
+      display: none; flex-direction: column; overflow-y: auto;
+    }
+    #advancedSearchPage.open { display: flex; }
+    .adv-header {
+      position: sticky; top: 0; z-index: 10; background: rgba(15,15,15,0.96);
+      backdrop-filter: blur(8px); padding: 12px 16px; border-bottom: 1px solid #262626;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .adv-body {
+      padding: 16px; max-width: 900px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .adv-card {
+      background: var(--surface); border: 1px solid #2d2d2d; border-radius: 12px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .adv-card-title {
+      font-size: 0.88rem; font-weight: 700; color: #fff;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .adv-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 639px) { .adv-row-2 { grid-template-columns: 1fr; } }
+    .adv-chip-pool {
+      display: flex; flex-wrap: wrap; gap: 6px; max-height: 175px; overflow-y: auto; padding-top: 4px;
+    }
+    .adv-chip {
+      background: var(--chip-bg); color: #ddd; padding: 5px 11px; border-radius: 16px;
+      font-size: 0.8rem; cursor: pointer; user-select: none; border: 1px solid transparent;
+    }
+    .adv-chip.selected {
+      background: rgba(255, 0, 0, 0.22); color: #ff8a80; border-color: var(--accent); font-weight: 600;
+    }
+    .adv-filter-mini {
+      padding: 6px 10px; border-radius: 14px; border: 1px solid #383838;
+      background: #141414; color: #fff; font-size: 0.82rem; outline: none; width: 170px;
+    }
+    .active-adv-banner {
+      margin: 8px 12px 0; padding: 8px 14px; background: rgba(62, 166, 255, 0.14);
+      border: 1px solid rgba(62, 166, 255, 0.35); border-radius: 10px;
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.84rem; color: #90caf9;
+    }
+    .active-adv-banner.open { display: flex; }
+
         /* --- Dải ngang & Lưới khung đứng 9:16 cho Shorts --- */
     .shorts-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
     .shorts-row::-webkit-scrollbar { display: none; }
@@ -655,7 +727,13 @@
       <span class="ws-active-badge" id="activeWsBadge"></span>
     </div>
     <div class="controls-bar">
-      <input type="search" id="searchInput" placeholder="Tìm phim, kênh, diễn viên..." />
+      <!-- === THAY THẾ Ô INPUT CŨ BẰNG CỤM TÌM KIẾM + GỢI Ý + NÚT LỌC NÂNG CAO === -->
+      <div class="search-box-wrap" id="searchBoxWrap">
+        <input type="search" id="searchInput" placeholder="Gõ từ khóa rồi nhấn Enter..." autocomplete="off" />
+        <button id="execSearchBtn" title="Tìm kiếm">🔍</button>
+        <button id="openAdvSearchBtn" title="Tìm kiếm chuyên sâu nhiều điều kiện">🎛️</button>
+        <div class="search-suggest-drop" id="searchSuggestDrop"></div>
+      </div>
       <select id="sortSelect" title="Sắp xếp">
         <option value="channel">Gom theo Kênh</option>
         <option value="dur_desc">Thời lượng: Dài → Ngắn</option>
@@ -696,6 +774,15 @@
   <!-- === THANH CẢNH BÁO NGOẠI TUYẾN === -->
   <div id="offlineDriveBanner"></div>
   <div class="channel-bar" id="channelBar" style="display:none;"></div>
+  <!-- === THANH HIỂN THỊ BỘ LỌC NÂNG CAO ĐANG BẬT === -->
+  <div class="active-adv-banner" id="activeAdvBanner">
+    <span id="activeAdvSummary">Đang áp dụng bộ lọc nâng cao</span>
+    <div style="display:flex; gap:6px;">
+      <button onclick="openAdvancedSearch()">🎛️ Sửa lọc</button>
+      <button onclick="clearAdvancedFilters()">✕ Xóa lọc</button>
+    </div>
+  </div>
+ 
     <div class="lib-header-bar" id="libHeaderBar">
     <button class="lib-tab-btn active" id="libTabActors">👤 Diễn viên</button>
     <button class="lib-tab-btn" id="libTabTags">🏷️ Chủ đề (Tag)</button>
@@ -867,6 +954,74 @@
       </div>
     </div>
   </div>
+    <!-- === MÀN HÌNH TÌM KIẾM CHUYÊN SÂU TOÀN MÀN HÌNH === -->
+  <div id="advancedSearchPage">
+    <div class="adv-header">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button id="closeAdvSearchBtn">← Quay lại</button>
+        <strong style="font-size:1.05rem;">🎛️ Tìm kiếm chuyên sâu</strong>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button id="resetAdvFormBtn">Đặt lại</button>
+        <button class="primary" id="applyAdvSearchBtn">Xem kết quả (0)</button>
+      </div>
+    </div>
+
+    <div class="adv-body">
+      <div class="adv-card">
+        <div class="adv-card-title">🔤 Từ khóa tên phim / đạo diễn / năm (Tùy chọn)</div>
+        <input type="search" id="advKeywordInput" placeholder="Nhập nhiều từ khóa cách nhau bởi dấu cách..." />
+      </div>
+
+      <div class="adv-row-2">
+        <div class="adv-card">
+          <div class="adv-card-title">📺 Kênh</div>
+          <select id="advChannelSelect" style="width:100%; padding:9px 12px; border-radius:10px;">
+            <option value="ALL">Tất cả Kênh</option>
+          </select>
+        </div>
+
+        <div class="adv-card">
+          <div class="adv-card-title">⏱️ Thời lượng</div>
+          <select id="advDurationSelect" style="width:100%; padding:9px 12px; border-radius:10px;">
+            <option value="ALL">Mọi thời lượng</option>
+            <option value="SHORT">Shorts (≤ 2 phút)</option>
+            <option value="MED_SHORT">Ngắn (2 – 15 phút)</option>
+            <option value="MEDIUM">Trung bình (15 – 45 phút)</option>
+            <option value="LONG">Dài (> 45 phút)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="adv-card">
+        <div class="adv-card-title">📌 Trạng thái xem & Loại</div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;" id="advStatusGroup">
+          <div class="adv-chip selected" data-val="ALL">Tất cả</div>
+          <div class="adv-chip" data-val="NEW">🆕 Chưa xem (NEW)</div>
+          <div class="adv-chip" data-val="WATCHING">⏳ Đang xem dở</div>
+          <div class="adv-chip" data-val="WATCHED">✅ Đã xem</div>
+          <div class="adv-chip" data-val="FAV">❤️ Yêu thích</div>
+        </div>
+      </div>
+
+      <div class="adv-card">
+        <div class="adv-card-title">
+          <span>👤 Diễn viên (Khớp tất cả người đã chọn)</span>
+          <input type="text" class="adv-filter-mini" id="advActorFilter" placeholder="Lọc tên diễn viên..." />
+        </div>
+        <div class="adv-chip-pool" id="advActorPool"></div>
+      </div>
+
+      <div class="adv-card">
+        <div class="adv-card-title">
+          <span>🏷️ Chủ đề / Tag (Khớp tất cả Tag đã chọn)</span>
+          <input type="text" class="adv-filter-mini" id="advTagFilter" placeholder="Lọc tên Tag..." />
+        </div>
+        <div class="adv-chip-pool" id="advTagPool"></div>
+      </div>
+    </div>
+  </div>
+
   <script>
     // Tự động đọc số phiên bản từ dòng CACHE_NAME bên trong file sw.js
     fetch('./sw.js', { cache: 'no-store' })
@@ -1383,6 +1538,7 @@
         const normalizedActors = [...new Set(rawActors.map(resolveActorName))];
         const genreList = splitMultiTags(row.the_loai);
         const allAliases = normalizedActors.flatMap(a => actorProfiles[a] ? actorProfiles[a].aliases : []);
+        // === SỬA CÁCH TẠO INDEX TÌM KIẾM TÁCH BẠCH CÓ DẤU & KHÔNG DẤU ===
         const rawSearchBlob = [
           row.ten_hien_thi || vf.baseName,
           row.kenh || vf.folderChannel,
@@ -1394,7 +1550,7 @@
           ...rawActors,
           ...allAliases,
           ...genreList
-        ].join(' ').toLowerCase();
+        ].join(' | ').toLowerCase();
         const noAccentBlob = rawSearchBlob.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
         const dur = parseDurationStr(row.thoi_luong) || saved.duration || 0;
 
@@ -1412,7 +1568,8 @@
           actors: normalizedActors,
           rawActorsLower: rawActors.map(a => a.toLowerCase()),
           genres: genreList,
-          searchIndex: rawSearchBlob + ' ' + noAccentBlob,
+          searchRaw: rawSearchBlob,
+          searchClean: noAccentBlob,
           desc: row.mo_ta || '',
           duration: dur,
           isShort: !!vf.isShortFolder || (dur > 0 && dur <= 120),
@@ -1948,26 +2105,37 @@
         return;
       }
 
-      // 2. Nếu đang tìm kiếm: Tự động hiện thẻ Wiki 2 cột ở đầu trang nếu khớp Diễn viên hoặc Tag
-      if (q) {
-        const matchedActor = actorAliasMap[q] || Object.keys(actorProfiles).find(k => k.toLowerCase() === q) ||
-                             allVideos.flatMap(v => v.actors).find(a => a.toLowerCase() === q);
+      // 2. Nếu đang tìm kiếm: Tự động hiện thẻ Wiki 2 cột ở đầu trang nếu khớp Diễn viên hoặc Tag (kể cả không dấu)
+      const stripAccents = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+      const cleanQ = stripAccents(q);
+
+      if (q && !hasActiveAdvFilter()) {
+        const allActorKeys = [...new Set([...Object.keys(actorProfiles), ...allVideos.flatMap(v => v.actors)])];
+        const matchedActor = actorAliasMap[q]
+          || allActorKeys.find(k => k.toLowerCase() === q || stripAccents(k) === cleanQ)
+          || Object.keys(actorAliasMap).find(al => stripAccents(al) === cleanQ && actorAliasMap[al]) && actorAliasMap[Object.keys(actorAliasMap).find(al => stripAccents(al) === cleanQ)];
+
         if (matchedActor) {
           wikiBox.appendChild(buildActorWikiCard(matchedActor, false));
         } else {
-          const matchedTagObj = tagProfiles[q];
-          const matchedTagName = matchedTagObj ? matchedTagObj.name : allVideos.flatMap(v => v.genres).find(g => g.toLowerCase() === q);
+          const allTagObjs = Object.values(tagProfiles);
+          const matchedTagObj = tagProfiles[q] || allTagObjs.find(t => stripAccents(t.name) === cleanQ);
+          const matchedTagName = matchedTagObj
+            ? matchedTagObj.name
+            : allVideos.flatMap(v => v.genres).find(g => g.toLowerCase() === q || stripAccents(g) === cleanQ);
           if (matchedTagName) {
             wikiBox.appendChild(buildTagWikiCard(matchedTagName, false));
           }
         }
       }
 
+      const isSearchingOrAdv = Boolean(q) || hasActiveAdvFilter();
+
       // 3. Dải ngang Tiếp tục xem
       const cwSec = document.getElementById('cwSection');
       const cwRow = document.getElementById('cwRow');
       const inProgress = allVideos.filter(v => !v.isShort && v.duration > 0 && v.progress > 3 && (v.progress / v.duration) < 0.9);
-      if (inProgress.length && activeChannel === 'ALL' && !q) {
+      if (inProgress.length && activeChannel === 'ALL' && !isSearchingOrAdv) {
         cwSec.style.display = 'block';
         cwRow.innerHTML = '';
         inProgress.slice(0, 12).forEach((vid) => {
@@ -2001,7 +2169,7 @@
       const newRow = document.getElementById('newRow');
       const allNewVideos = allVideos.filter(v => !v.isShort && v.progress === 0);
 
-      if (allNewVideos.length && activeChannel === 'ALL' && !q) {
+      if (allNewVideos.length && activeChannel === 'ALL' && !isSearchingOrAdv) {
         newSec.style.display = 'block';
         document.getElementById('seeAllNewBtn').textContent = `Xem tất cả (${allNewVideos.length})`;
         newRow.innerHTML = '';
@@ -2032,19 +2200,51 @@
         newSec.style.display = 'none';
       }
 
-      // 5. Dải ngang Shorts
+      // 5. Lọc danh sách tổng (Hỗ trợ đa từ khóa rời rạc + Lọc nâng cao nhiều điều kiện)
+      let matchedAll = allVideos.filter(v => {
+        if (hasActiveAdvFilter()) {
+          return matchAdvancedFilter(v);
+        }
+        if (activeChannel === 'SHORTS' && !v.isShort) return false;
+        if (isSpecificChannel) {
+          if (v.channel !== activeChannel) return false;
+          if (activeChannelTab === 'SHORTS' ? !v.isShort : v.isShort) return false;
+        } else if (activeChannel === 'ALL' && !q) {
+          if (v.isShort) return false;
+        }
+        if (activeChannel === 'NEW' && (v.isShort || v.progress !== 0)) return false;
+        if (activeChannel === 'FAV' && !v.liked) return false;
+
+        if (!q) return true;
+        return matchSmartTokens(v, q);
+      });
+
+      // 6. Dải ngang Shorts (Trang chủ hiện tất cả Shorts; Khi tìm kiếm tách riêng Shorts khớp từ khóa lên trên)
       const shortsSec = document.getElementById('shortsSection');
       const shortsRow = document.getElementById('shortsRow');
-      const allShorts = allVideos
-        .filter(v => v.isShort)
-        .sort((a, b) => (a.progress === 0 ? 0 : 1) - (b.progress === 0 ? 0 : 1));
+      const shortsTitleSpan = shortsSec.querySelector('.section-title span');
+      const seeAllShortsBtn = document.getElementById('seeAllShortsBtn');
 
-      if (allShorts.length && activeChannel === 'ALL' && !q) {
+      let shortsToShow = [];
+      if (isSearchingOrAdv) {
+        shortsToShow = matchedAll.filter(v => v.isShort);
+        shortsTitleSpan.textContent = `📱 Shorts khớp kết quả (${shortsToShow.length})`;
+        seeAllShortsBtn.style.display = 'none';
+      } else if (activeChannel === 'ALL') {
+        shortsToShow = allVideos
+          .filter(v => v.isShort)
+          .sort((a, b) => (a.progress === 0 ? 0 : 1) - (b.progress === 0 ? 0 : 1));
+        shortsTitleSpan.textContent = '📱 Shorts';
+        seeAllShortsBtn.style.display = 'inline-block';
+        seeAllShortsBtn.textContent = `Xem tất cả (${shortsToShow.length})`;
+      }
+
+      if (shortsToShow.length > 0) {
         shortsSec.style.display = 'block';
-        document.getElementById('seeAllShortsBtn').textContent = `Xem tất cả (${allShorts.length})`;
         shortsRow.innerHTML = '';
+        const sliceLimit = isSearchingOrAdv ? shortsToShow.length : 20;
 
-        allShorts.slice(0, 20).forEach((vid, idx) => {
+        shortsToShow.slice(0, sliceLimit).forEach((vid, idx) => {
           const item = document.createElement('div');
           item.className = 'short-card';
           item.innerHTML = `
@@ -2062,36 +2262,22 @@
               if (imgEl) imgEl.src = vid.thumbUrl;
             }).catch(() => {});
           }
-          item.onclick = () => openShortsPlayer(allShorts, idx);
+          item.onclick = () => openShortsPlayer(shortsToShow, idx);
           shortsRow.appendChild(item);
         });
       } else {
         shortsSec.style.display = 'none';
       }
 
-      // 6. Lưới danh sách chính bên dưới
-            const isViewingShortsGrid = (activeChannel === 'SHORTS') || (isSpecificChannel && activeChannelTab === 'SHORTS');
+      // 7. Lưới danh sách chính bên dưới (Nếu đang tìm kiếm -> chỉ chứa Video dài để không lệch khung hình với Shorts)
+      const isViewingShortsGrid = (!isSearchingOrAdv) && ((activeChannel === 'SHORTS') || (isSpecificChannel && activeChannelTab === 'SHORTS'));
       if (isViewingShortsGrid) {
         grid.classList.add('shorts-mode');
       } else {
         grid.classList.remove('shorts-mode');
       }
 
-      let list = allVideos.filter(v => {
-        if (activeChannel === 'SHORTS') {
-          if (!v.isShort) return false;
-        } else if (isSpecificChannel) {
-          if (v.channel !== activeChannel) return false;
-          if (activeChannelTab === 'SHORTS' ? !v.isShort : v.isShort) return false;
-        } else if (activeChannel === 'ALL' && !q) {
-          if (v.isShort) return false;
-        }
-        if (activeChannel === 'NEW' && (v.isShort || v.progress !== 0)) return false;
-        if (activeChannel === 'FAV' && !v.liked) return false;
-        if (!q) return true;
-        const cleanQ = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-        return v.searchIndex ? (v.searchIndex.includes(q) || v.searchIndex.includes(cleanQ)) : v.title.toLowerCase().includes(q);
-      });
+      let list = isSearchingOrAdv ? matchedAll.filter(v => !v.isShort) : matchedAll;
 
       list.sort((a, b) => {
         if (sortMode === 'dur_desc') {
@@ -2115,7 +2301,6 @@
 
         return a.title.localeCompare(b.title, undefined, { numeric: true });
       });
-
       currentFilteredList = list;
       renderedCount = 0;
       lastRenderedChannelGroup = null;
@@ -3360,7 +3545,298 @@
       renderChannelBar();
       renderHome();
     };
-    document.getElementById('searchInput').oninput = (e) => { searchQuery = e.target.value; renderHome(); };
+        // --- DÒNG TRÊN (GIỮ NGUYÊN VỊ TRÍ ĐỂ DÁN ĐÈ) ---
+    // === HỆ THỐNG TÌM KIẾM KHI HOÀN TẤT + GỢI Ý 4 NHÓM + LỌC CHUYÊN SÂU ===
+    const searchInputEl = document.getElementById('searchInput');
+    const searchSuggestDrop = document.getElementById('searchSuggestDrop');
+
+    function matchSmartTokens(vid, rawQuery) {
+      const qLow = rawQuery.toLowerCase().trim();
+      if (!qLow) return true;
+      const qClean = qLow.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+      const tokens = qClean.split(/\s+/).filter(Boolean);
+      const targetStr = (vid.searchClean || vid.title.toLowerCase());
+
+      return tokens.every(tok => {
+        // Từ ngắn (1-2 ký tự): Bắt buộc khớp đầu từ (ranh giới từ) để tránh khớp nhầm 'an' vào 'hanh dong'
+        if (tok.length <= 2) {
+          const esc = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const re = new RegExp(`(^|[\\s|\\-_.,;()\\[\\]])${esc}`);
+          return re.test(targetStr);
+        }
+        return targetStr.includes(tok);
+      });
+    }
+
+    function executeSearchNow(customKeyword = null) {
+      if (customKeyword !== null) {
+        searchInputEl.value = customKeyword;
+      }
+      searchQuery = searchInputEl.value.trim();
+      searchSuggestDrop.classList.remove('open');
+      renderHome();
+    }
+
+    function buildSearchSuggestions(val) {
+      const q = val.toLowerCase().trim();
+      if (!q) {
+        searchSuggestDrop.classList.remove('open');
+        return;
+      }
+      const cleanQ = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+      const matchStr = (str) => {
+        const sLow = String(str || '').toLowerCase();
+        const sClean = sLow.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+        return sLow.includes(q) || sClean.includes(cleanQ);
+      };
+
+      let html = '';
+
+      // 1. Nhóm Diễn viên (tối đa 4)
+      const allActorNames = [...new Set([...Object.keys(actorProfiles), ...allVideos.flatMap(v => v.actors)])];
+      const matchedActors = allActorNames.filter(name => {
+        if (matchStr(name)) return true;
+        const prof = actorProfiles[name];
+        return prof && prof.aliases.some(al => matchStr(al));
+      }).slice(0, 4);
+
+      if (matchedActors.length) {
+        html += `<div class="sug-group-label">👤 Diễn viên</div>`;
+        matchedActors.forEach(a => {
+          const cnt = allVideos.filter(v => v.actors.includes(a)).length;
+          html += `<div class="sug-item" data-kw="${escapeAttr(a)}"><span>${escapeHtml(a)}</span><span class="sug-sub">${cnt} video</span></div>`;
+        });
+      }
+
+      // 2. Nhóm Chủ đề / Tag (tối đa 4)
+      const allTagNames = [...new Set([...Object.values(tagProfiles).map(t => t.name), ...allVideos.flatMap(v => v.genres)])];
+      const matchedTags = allTagNames.filter(t => matchStr(t)).slice(0, 4);
+      if (matchedTags.length) {
+        html += `<div class="sug-group-label">🏷️ Chủ đề (Tag)</div>`;
+        matchedTags.forEach(t => {
+          const cnt = allVideos.filter(v => v.genres.some(g => g.toLowerCase() === t.toLowerCase())).length;
+          html += `<div class="sug-item" data-kw="${escapeAttr(t)}"><span>#${escapeHtml(t)}</span><span class="sug-sub">${cnt} video</span></div>`;
+        });
+      }
+
+      // 3. Nhóm Kênh (tối đa 3)
+      const allChannels = [...new Set(allVideos.map(v => v.channel))];
+      const matchedChannels = allChannels.filter(c => matchStr(c)).slice(0, 3);
+      if (matchedChannels.length) {
+        html += `<div class="sug-group-label">📺 Kênh</div>`;
+        matchedChannels.forEach(c => {
+          html += `<div class="sug-item" data-kw="${escapeAttr(c)}"><span>${escapeHtml(c)}</span><span class="sug-sub">Kênh</span></div>`;
+        });
+      }
+
+      // 4. Nhóm Tên phim (tối đa 5)
+      const matchedTitles = allVideos.filter(v => matchStr(v.title)).slice(0, 5);
+      if (matchedTitles.length) {
+        html += `<div class="sug-group-label">🎬 Video / Phim</div>`;
+        matchedTitles.forEach(v => {
+          html += `<div class="sug-item" data-kw="${escapeAttr(v.title)}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(v.title)}</span><span class="sug-sub">${escapeHtml(v.channel)}</span></div>`;
+        });
+      }
+
+      if (!html) {
+        searchSuggestDrop.classList.remove('open');
+        return;
+      }
+
+      searchSuggestDrop.innerHTML = html;
+      searchSuggestDrop.classList.add('open');
+      searchSuggestDrop.querySelectorAll('.sug-item').forEach(el => {
+        el.onclick = () => executeSearchNow(el.dataset.kw);
+      });
+    }
+
+    // Chỉ hiện gợi ý khi gõ, KHÔNG render lại lưới gây giật; chỉ tìm khi nhấn Enter hoặc bấm 🔍
+    searchInputEl.oninput = (e) => {
+      const val = e.target.value;
+      if (!val.trim() && searchQuery) {
+        searchQuery = '';
+        searchSuggestDrop.classList.remove('open');
+        renderHome();
+        return;
+      }
+      buildSearchSuggestions(val);
+    };
+    searchInputEl.onfocus = () => {
+      if (searchInputEl.value.trim()) buildSearchSuggestions(searchInputEl.value);
+    };
+    searchInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        executeSearchNow();
+      } else if (e.key === 'Escape') {
+        searchSuggestDrop.classList.remove('open');
+      }
+    });
+    document.getElementById('execSearchBtn').onclick = () => executeSearchNow();
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#searchBoxWrap')) searchSuggestDrop.classList.remove('open');
+    });
+
+    // --- BỘ LỌC TÌM KIẾM CHUYÊN SÂU (#advancedSearchPage) ---
+    let advState = {
+      active: false,
+      keyword: '',
+      channel: 'ALL',
+      duration: 'ALL',
+      status: 'ALL',
+      actors: new Set(),
+      tags: new Set()
+    };
+
+    function hasActiveAdvFilter() {
+      return advState.active;
+    }
+
+    function matchAdvancedFilter(v, stateObj = advState) {
+      if (stateObj.channel !== 'ALL' && v.channel !== stateObj.channel) return false;
+      const d = v.duration || 0;
+      if (stateObj.duration === 'SHORT' && !v.isShort) return false;
+      if (stateObj.duration === 'MED_SHORT' && (v.isShort || d <= 120 || d > 900)) return false;
+      if (stateObj.duration === 'MEDIUM' && (d <= 900 || d > 2700)) return false;
+      if (stateObj.duration === 'LONG' && d <= 2700) return false;
+
+      if (stateObj.status === 'NEW' && v.progress !== 0) return false;
+      if (stateObj.status === 'WATCHING' && !(d > 0 && v.progress > 3 && (v.progress / d) < 0.9)) return false;
+      if (stateObj.status === 'WATCHED' && !(v.progress > 0 && (d === 0 || (v.progress / d) >= 0.9))) return false;
+      if (stateObj.status === 'FAV' && !v.liked) return false;
+
+      for (const act of stateObj.actors) {
+        if (!v.actors.includes(act)) return false;
+      }
+      for (const tg of stateObj.tags) {
+        if (!v.genres.some(g => g.toLowerCase() === tg.toLowerCase())) return false;
+      }
+      if (stateObj.keyword && !matchSmartTokens(v, stateObj.keyword)) return false;
+      return true;
+    }
+
+    function updateAdvPreviewCount() {
+      const tempState = {
+        keyword: document.getElementById('advKeywordInput').value.trim(),
+        channel: document.getElementById('advChannelSelect').value,
+        duration: document.getElementById('advDurationSelect').value,
+        status: document.querySelector('#advStatusGroup .adv-chip.selected')?.dataset.val || 'ALL',
+        actors: new Set([...document.querySelectorAll('#advActorPool .adv-chip.selected')].map(el => el.dataset.val)),
+        tags: new Set([...document.querySelectorAll('#advTagPool .adv-chip.selected')].map(el => el.dataset.val))
+      };
+      const count = allVideos.filter(v => matchAdvancedFilter(v, tempState)).length;
+      document.getElementById('applyAdvSearchBtn').textContent = `Xem kết quả (${count})`;
+    }
+
+    function openAdvancedSearch() {
+      searchSuggestDrop.classList.remove('open');
+      const page = document.getElementById('advancedSearchPage');
+      page.classList.add('open');
+
+      document.getElementById('advKeywordInput').value = advState.keyword || searchInputEl.value.trim();
+
+      // Nạp danh sách Kênh
+      const chSel = document.getElementById('advChannelSelect');
+      const channels = [...new Set(allVideos.map(v => v.channel))].sort();
+      chSel.innerHTML = `<option value="ALL">Tất cả Kênh (${channels.length})</option>` +
+        channels.map(c => `<option value="${escapeAttr(c)}" ${advState.channel === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+
+      document.getElementById('advDurationSelect').value = advState.duration;
+
+      document.querySelectorAll('#advStatusGroup .adv-chip').forEach(el => {
+        el.classList.toggle('selected', el.dataset.val === advState.status);
+        el.onclick = () => {
+          document.querySelectorAll('#advStatusGroup .adv-chip').forEach(x => x.classList.remove('selected'));
+          el.classList.add('selected');
+          updateAdvPreviewCount();
+        };
+      });
+
+      // Nạp danh sách Diễn viên
+      const actorPool = document.getElementById('advActorPool');
+      const allActorNames = [...new Set([...Object.keys(actorProfiles), ...allVideos.flatMap(v => v.actors)])].sort((a, b) => a.localeCompare(b));
+      actorPool.innerHTML = allActorNames.map(a =>
+        `<div class="adv-chip ${advState.actors.has(a) ? 'selected' : ''}" data-val="${escapeAttr(a)}">${escapeHtml(a)}</div>`
+      ).join('');
+      actorPool.querySelectorAll('.adv-chip').forEach(el => {
+        el.onclick = () => { el.classList.toggle('selected'); updateAdvPreviewCount(); };
+      });
+
+      // Nạp danh sách Tag
+      const tagPool = document.getElementById('advTagPool');
+      const allTagNames = [...new Set([...Object.values(tagProfiles).map(t => t.name), ...allVideos.flatMap(v => v.genres)])].sort((a, b) => a.localeCompare(b));
+      tagPool.innerHTML = allTagNames.map(t =>
+        `<div class="adv-chip ${advState.tags.has(t) ? 'selected' : ''}" data-val="${escapeAttr(t)}">#${escapeHtml(t)}</div>`
+      ).join('');
+      tagPool.querySelectorAll('.adv-chip').forEach(el => {
+        el.onclick = () => { el.classList.toggle('selected'); updateAdvPreviewCount(); };
+      });
+
+      updateAdvPreviewCount();
+    }
+
+    function clearAdvancedFilters() {
+      advState = { active: false, keyword: '', channel: 'ALL', duration: 'ALL', status: 'ALL', actors: new Set(), tags: new Set() };
+      document.getElementById('activeAdvBanner').classList.remove('open');
+      renderHome();
+    }
+
+    document.getElementById('openAdvSearchBtn').onclick = openAdvancedSearch;
+    document.getElementById('closeAdvSearchBtn').onclick = () => document.getElementById('advancedSearchPage').classList.remove('open');
+    document.getElementById('advKeywordInput').oninput = updateAdvPreviewCount;
+    document.getElementById('advChannelSelect').onchange = updateAdvPreviewCount;
+    document.getElementById('advDurationSelect').onchange = updateAdvPreviewCount;
+
+    document.getElementById('advActorFilter').oninput = (e) => {
+      const q = e.target.value.toLowerCase().trim();
+      document.querySelectorAll('#advActorPool .adv-chip').forEach(el => {
+        el.style.display = !q || el.dataset.val.toLowerCase().includes(q) ? 'inline-block' : 'none';
+      });
+    };
+    document.getElementById('advTagFilter').oninput = (e) => {
+      const q = e.target.value.toLowerCase().trim();
+      document.querySelectorAll('#advTagPool .adv-chip').forEach(el => {
+        el.style.display = !q || el.dataset.val.toLowerCase().includes(q) ? 'inline-block' : 'none';
+      });
+    };
+
+    document.getElementById('resetAdvFormBtn').onclick = () => {
+      advState = { active: false, keyword: '', channel: 'ALL', duration: 'ALL', status: 'ALL', actors: new Set(), tags: new Set() };
+      document.getElementById('advActorFilter').value = '';
+      document.getElementById('advTagFilter').value = '';
+      openAdvancedSearch();
+    };
+
+    document.getElementById('applyAdvSearchBtn').onclick = () => {
+      advState.keyword = document.getElementById('advKeywordInput').value.trim();
+      advState.channel = document.getElementById('advChannelSelect').value;
+      advState.duration = document.getElementById('advDurationSelect').value;
+      advState.status = document.querySelector('#advStatusGroup .adv-chip.selected')?.dataset.val || 'ALL';
+      advState.actors = new Set([...document.querySelectorAll('#advActorPool .adv-chip.selected')].map(el => el.dataset.val));
+      advState.tags = new Set([...document.querySelectorAll('#advTagPool .adv-chip.selected')].map(el => el.dataset.val));
+
+      const hasAny = Boolean(advState.keyword) || advState.channel !== 'ALL' || advState.duration !== 'ALL' ||
+                     advState.status !== 'ALL' || advState.actors.size > 0 || advState.tags.size > 0;
+      advState.active = hasAny;
+
+      document.getElementById('advancedSearchPage').classList.remove('open');
+      const banner = document.getElementById('activeAdvBanner');
+      if (hasAny) {
+        const parts = [];
+        if (advState.channel !== 'ALL') parts.push(`Kênh: ${advState.channel}`);
+        if (advState.actors.size) parts.push(`${advState.actors.size} diễn viên`);
+        if (advState.tags.size) parts.push(`${advState.tags.size} Tag`);
+        if (advState.duration !== 'ALL') parts.push(`Thời lượng`);
+        if (advState.status !== 'ALL') parts.push(`Trạng thái`);
+        if (advState.keyword) parts.push(`"${advState.keyword}"`);
+        document.getElementById('activeAdvSummary').textContent = `🎛️ Đang lọc: ${parts.join(' • ')}`;
+        banner.classList.add('open');
+      } else {
+        banner.classList.remove('open');
+      }
+      renderHome();
+    };
+  
     document.getElementById('sortSelect').onchange = (e) => { sortMode = e.target.value; renderHome(); };
         // --- Tùy chỉnh số cột lưới (Tự động / 2 / 3 / 4 cột) ---
     const gridColsSelect = document.getElementById('gridColsSelect');
