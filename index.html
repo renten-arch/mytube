@@ -1555,94 +1555,104 @@
           return await (await fh.getFile()).text();
         } catch (e) { return null; }
       };
-
-      // 1. CẬP NHẬT NHANH (manifest_index.json + 3 CSV) — Chỉ lưu chuỗi relPath thuần túy để IndexedDB clone được
-      if (scanMode === 'FAST_SYNC') {
-        badge.textContent = '⚡ Đang đồng bộ...';
+--
+      // 1. TỰ ĐỘNG ĐỌC MỚI 3 TỆP CSV KHI MỞ APP ('CACHE') & ĐỒNG BỘ JSON KHI 'FAST_SYNC'
+      if (scanMode === 'CACHE' || scanMode === 'FAST_SYNC') {
+        if (scanMode === 'FAST_SYNC') badge.textContent = '⚡ Đang đồng bộ...';
         const [manifestText, actText, csvText, tagCsvText] = await Promise.all([
-          readTextSafe('manifest_index.json'),
+          scanMode === 'FAST_SYNC' ? readTextSafe('manifest_index.json') : Promise.resolve(null),
           readTextSafe('actors.csv'),
           readTextSafe('data.csv'),
           readTextSafe('tags.csv')
         ]);
 
-        actorProfiles = {}; actorAliasMap = {};
-        if (actText) parseActorsCSV(actText);
-        if (csvText) csvMap = parseFilmsCSV(csvText);
-        tagProfiles = {};
-        if (tagCsvText) parseTagsCSV(tagCsvText);
-
-        if (manifestText) {
-          try {
-            const idxData = JSON.parse(manifestText);
-            const oldMap = new Map(videoFiles.map(v => [v.fileName.toLowerCase(), v]));
-            videoFiles = (idxData.videos || []).map(item => {
-              const low = item.fileName.toLowerCase();
-              const existing = oldMap.get(low);
-              return {
-                fileName: item.fileName,
-                baseName: item.baseName,
-                folderChannel: item.channel || 'Kho Phim',
-                isShortFolder: !!item.isShortFolder,
-                relPath: item.relPath,
-                handle: (existing && existing.relPath === item.relPath && existing.handle)
-                  ? existing.handle
-                  : item.relPath
-              };
-            });
-
-            thumbMap = {};
-            (idxData.thumbs || []).forEach(name => {
-              const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              thumbMap[base] = `Thumbnails/${name}`;
-            });
-
-            previewMap = {};
-            (idxData.previews || []).forEach(name => {
-              const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              previewMap[base] = `Previews/${name}`;
-            });
-
-            avatarHandles = {};
-            (idxData.avatars || []).forEach(name => {
-              const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              avatarHandles[base] = `Avatars/${name}`;
-            });
-
-            actorPhotoHandles = {};
-            (idxData.actors || []).forEach(name => {
-              const base = name.replace(/\.[^/.]+$/, '').trim();
-              const subM = base.match(/^(.+)_([1-4])$/);
-              const relP = `Actors/${name}`;
-              if (subM) {
-                const k = subM[1].trim().toLowerCase();
-                if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
-                actorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = relP;
-              } else {
-                const k = base.toLowerCase();
-                if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
-                actorPhotoHandles[k].main = relP;
-              }
-            });
-
-            tagPhotoHandles = {};
-            (idxData.tags || []).forEach(name => {
-              const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-              tagPhotoHandles[base] = `Tags/${name}`;
-            });
-          } catch (e) {
-            alert('⚠️ Tệp manifest_index.json bị lỗi định dạng: ' + e.message);
-          }
-        } else {
-          runFullScanInBackground(rootHandle, wsKey);
-          return;
+        if (actText !== null) {
+          actorProfiles = {}; actorAliasMap = {};
+          parseActorsCSV(actText);
+        }
+        if (csvText !== null) {
+          csvMap = parseFilmsCSV(csvText);
+        }
+        if (tagCsvText !== null) {
+          tagProfiles = {};
+          parseTagsCSV(tagCsvText);
         }
 
-        await dbPut('cache', {
-          videoFiles, androidInboxFiles, thumbMap, previewMap, csvMap, avatarHandles,
-          actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
-        }, wsKey);
-        badge.textContent = badge.dataset.oldVer;
+        if (scanMode === 'FAST_SYNC') {
+          if (manifestText) {
+            try {
+              const idxData = JSON.parse(manifestText);
+              const oldMap = new Map(videoFiles.map(v => [v.fileName.toLowerCase(), v]));
+              videoFiles = (idxData.videos || []).map(item => {
+                const low = item.fileName.toLowerCase();
+                const existing = oldMap.get(low);
+                return {
+                  fileName: item.fileName,
+                  baseName: item.baseName,
+                  folderChannel: item.channel || 'Kho Phim',
+                  isShortFolder: !!item.isShortFolder,
+                  relPath: item.relPath,
+                  handle: (existing && existing.relPath === item.relPath && existing.handle)
+                    ? existing.handle
+                    : item.relPath
+                };
+              });
+
+              thumbMap = {};
+              (idxData.thumbs || []).forEach(name => {
+                const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                thumbMap[base] = `Thumbnails/${name}`;
+              });
+
+              previewMap = {};
+              (idxData.previews || []).forEach(name => {
+                const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                previewMap[base] = `Previews/${name}`;
+              });
+
+              avatarHandles = {};
+              (idxData.avatars || []).forEach(name => {
+                const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                avatarHandles[base] = `Avatars/${name}`;
+              });
+
+              actorPhotoHandles = {};
+              (idxData.actors || []).forEach(name => {
+                const base = name.replace(/\.[^/.]+$/, '').trim();
+                const subM = base.match(/^(.+)_([1-4])$/);
+                const relP = `Actors/${name}`;
+                if (subM) {
+                  const k = subM[1].trim().toLowerCase();
+                  if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
+                  actorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = relP;
+                } else {
+                  const k = base.toLowerCase();
+                  if (!actorPhotoHandles[k]) actorPhotoHandles[k] = { main: null, subs: [] };
+                  actorPhotoHandles[k].main = relP;
+                }
+              });
+
+              tagPhotoHandles = {};
+              (idxData.tags || []).forEach(name => {
+                const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                tagPhotoHandles[base] = `Tags/${name}`;
+              });
+            } catch (e) {
+              alert('⚠️ Tệp manifest_index.json bị lỗi định dạng: ' + e.message);
+            }
+          } else {
+            runFullScanInBackground(rootHandle, wsKey);
+            return;
+          }
+          badge.textContent = badge.dataset.oldVer;
+        }
+
+        if (actText !== null || csvText !== null || tagCsvText !== null || scanMode === 'FAST_SYNC') {
+          await dbPut('cache', {
+            videoFiles, androidInboxFiles, thumbMap, previewMap, csvMap, avatarHandles,
+            actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
+          }, wsKey);
+        }
       }
       // 2. QUÉT RIÊNG THƯ MỤC TẠM _Moi_tu_android
       if (scanMode === 'ANDROID_INBOX') {
