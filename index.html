@@ -1555,7 +1555,6 @@
           return await (await fh.getFile()).text();
         } catch (e) { return null; }
       };
---
       // 1. TỰ ĐỘNG ĐỌC MỚI 3 TỆP CSV KHI MỞ APP ('CACHE') & ĐỒNG BỘ JSON KHI 'FAST_SYNC'
       if (scanMode === 'CACHE' || scanMode === 'FAST_SYNC') {
         if (scanMode === 'FAST_SYNC') badge.textContent = '⚡ Đang đồng bộ...';
