@@ -2306,16 +2306,11 @@
             </div>
             <div class="yt-title">${escapeHtml(vid.title)}</div>
           `;
-          const thumbWrap = item.querySelector('.thumb-wrap');
           const imgEl = item.querySelector('img');
           if (!vid.thumbUrl && vid.thumbHandle) {
-              enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
-            }
-          thumbWrap.onclick = (e) => {
-            e.stopPropagation();
-            activePreviewThumb === thumbWrap ? stopActivePreview() : runPreviewOnElement(thumbWrap, vid);
-          };
-          item.querySelector('.yt-title').onclick = () => { stopActivePreview(); openWatchPage(vid, inProgress); };
+            enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
+          }
+          item.onclick = () => { stopActivePreview(); openWatchPage(vid, inProgress); };
           cwRow.appendChild(item);
         });
       } else {
@@ -2496,7 +2491,7 @@
 
           const row = document.createElement('div');
           row.className = 'new-row';
-          
+
           chVids.slice(0, 20).forEach(vid => {
             const pct = vid.duration > 0 ? Math.min(100, (vid.progress / vid.duration) * 100) : 0;
             const isNew = vid.progress === 0;
@@ -2515,9 +2510,8 @@
             const thumbWrap = item.querySelector('.thumb-wrap');
             const imgEl = item.querySelector('img');
             if (!vid.thumbUrl && vid.thumbHandle) {
-          const imgEl = card.querySelector(`.${wrapClass} img`);
-          enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
-        }
+              enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
+            }
             thumbWrap.onclick = (e) => {
               e.stopPropagation();
               activePreviewThumb === thumbWrap ? stopActivePreview() : runPreviewOnElement(thumbWrap, vid);
@@ -2525,6 +2519,7 @@
             item.querySelector('.yt-title').onclick = () => { stopActivePreview(); openWatchPage(vid, chVids); };
             row.appendChild(item);
           });
+
           enableMouseHorizontalScroll(row);
           shelf.appendChild(head);
           shelf.appendChild(row);
