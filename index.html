@@ -1177,10 +1177,22 @@
       activeWsId = workspacesList.some(w => w.id === lastId)
         ? lastId
         : (workspacesList[0] ? workspacesList[0].id : null);
-      renderWorkspaceUI();
+       renderWorkspaceUI();
     }
 
     function renderWorkspaceUI() {
+      const sel = document.getElementById('workspaceSelect');
+      const badge = document.getElementById('activeWsBadge');
+      if (!workspacesList.length) {
+        sel.innerHTML = '<option value="">(Chưa có kho nào)</option>';
+        badge.style.display = 'none';
+        return;
+      }
+      sel.innerHTML = workspacesList.map(w =>
+        `<option value="${w.id}" ${w.id === activeWsId ? 'selected' : ''}>📦 ${escapeHtml(w.name)}</option>`
+      ).join('');
+
+      const curWs = workspacesList.find(w => w.id === activeWsId);
       if (curWs) {
         badge.textContent = curWs.name;
         badge.style.display = 'inline-block';
@@ -1188,7 +1200,6 @@
         badge.style.display = 'none';
       }
     }
-
     // Bộ nhớ đệm con trỏ thư mục trong phiên làm việc
     let sessionRootHandle = null;
     let sessionRootWsId = null;
@@ -2312,7 +2323,12 @@
       const inProgress = allVideos.filter(v => !v.isShort && v.progress > 3 && (v.duration === 0 || (v.progress / v.duration) < 0.9));
       if (inProgress.length && activeChannel === 'ALL' && !isSearchingOrAdv) {
         cwSec.style.display = 'block';
-         item.innerHTML = `
+        cwRow.innerHTML = '';
+        inProgress.slice(0, 12).forEach((vid) => {
+          const pct = vid.duration > 0 ? Math.min(100, (vid.progress / vid.duration) * 100) : 5;
+          const item = document.createElement('div');
+          item.className = 'cw-card';
+          item.innerHTML = `
             <div class="thumb-wrap">
               <img data-vfile="${escapeAttr(vid.fileName)}" src="${vid.thumbUrl || ''}" alt="" draggable="false" />
               ${renderQualityBadgeHtml(vid.quality)}
@@ -2325,7 +2341,6 @@
           if (!vid.thumbUrl && vid.thumbHandle) {
             enqueueThumbLoad(vid.thumbHandle, imgEl, null, 0, vid);
           }
-          // Bấm vào bất kỳ vị trí nào trên thẻ Tiếp tục xem -> Mở phát video ngay lập tức
           item.onclick = () => { stopActivePreview(); openWatchPage(vid, inProgress); };
           cwRow.appendChild(item);
         });
@@ -2341,7 +2356,12 @@
       if (allNewVideos.length && activeChannel === 'ALL' && !isSearchingOrAdv) {
         newSec.style.display = 'block';
         document.getElementById('seeAllNewBtn').textContent = `Xem tất cả (${allNewVideos.length})`;
-        item.innerHTML = `
+        newRow.innerHTML = '';
+
+        allNewVideos.slice(0, 20).forEach(vid => {
+          const item = document.createElement('div');
+          item.className = 'new-card';
+          item.innerHTML = `
             <div class="thumb-wrap">
               <img data-vfile="${escapeAttr(vid.fileName)}" src="${vid.thumbUrl || ''}" alt="" draggable="false" />
               <span class="new-badge">NEW</span>
@@ -2367,7 +2387,6 @@
       } else {
         newSec.style.display = 'none';
       }
-
       // 5. Lọc danh sách tổng
       let matchedAll = allVideos.filter(v => {
         if (hasActiveAdvFilter()) return matchAdvancedFilter(v);
@@ -2405,9 +2424,15 @@
         seeAllShortsBtn.textContent = `Xem tất cả (${shortsToShow.length})`;
       }
 
-      if (shortsToShow.length > 0) {
+     if (shortsToShow.length > 0) {
         shortsSec.style.display = 'block';
-        item.innerHTML = `
+        shortsRow.innerHTML = '';
+        const sliceLimit = isSearchingOrAdv ? shortsToShow.length : 20;
+
+        shortsToShow.slice(0, sliceLimit).forEach((vid, idx) => {
+          const item = document.createElement('div');
+          item.className = 'short-card';
+          item.innerHTML = `
             <div class="short-thumb-wrap">
               <img data-vfile="${escapeAttr(vid.fileName)}" src="${vid.thumbUrl || ''}" alt="" draggable="false" />
               ${vid.progress === 0 ? `<span class="new-badge">NEW</span>` : ''}
@@ -2426,7 +2451,6 @@
       } else {
         shortsSec.style.display = 'none';
       }
-
       // 7. Lưới danh sách chính bên dưới
       const isViewingShortsGrid = (!isSearchingOrAdv) && ((activeChannel === 'SHORTS') || (isSpecificChannel && activeChannelTab === 'SHORTS'));
       if (isViewingShortsGrid) {
