@@ -1,4 +1,4 @@
-const CACHE_NAME = 'myfilm-launcher-v38';
+const CACHE_NAME = 'myfilm-launcher-v39';
 const ASSETS = [
   './',
   './index.html',
