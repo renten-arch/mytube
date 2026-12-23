@@ -113,6 +113,14 @@
       background: #00c853; color: #000; font-size: 0.65rem;
       padding: 2px 5px; border-radius: 4px; font-weight: 800; letter-spacing: 0.5px;
     }
+   .quality-badge {
+      position: absolute; top: 6px; right: 6px; z-index: 3;
+      background: rgba(0, 0, 0, 0.78); color: #f1f1f1;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 0.64rem; padding: 1px 5px; border-radius: 4px; font-weight: 700;
+    }
+    .quality-badge.hd-high { color: #ffd54f; border-color: rgba(255, 213, 79, 0.45); }
+    body.select-mode .quality-badge { display: none; }
     .preview-badge {
       position: absolute; top: 6px; left: 6px; z-index: 4;
       background: rgba(255,0,0,0.9); color: #fff; font-size: 0.68rem;
@@ -716,6 +724,34 @@
       padding: 4px 0;
     }
     body.modal-open #scrollBubblePill { display: none !important; }
+    #moveChannelModal {
+      position: fixed; inset: 0; z-index: 210; background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    #moveChannelModal.open { display: flex; }
+    .mc-box {
+      background: var(--surface); border: 1px solid #383838; border-radius: 14px;
+      width: 100%; max-width: 460px; max-height: 80vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .mc-head {
+      padding: 12px 16px; border-bottom: 1px solid #2c2c2c;
+      display: flex; justify-content: space-between; align-items: center; font-weight: 700;
+    }
+    .mc-search-wrap { padding: 10px 14px; border-bottom: 1px solid #282828; }
+    .mc-list {
+      padding: 10px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+    }
+    .mc-item {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px;
+      background: #252525; cursor: pointer; border: 1px solid transparent;
+    }
+    .mc-item:hover { background: #323232; border-color: #444; }
+    .mc-item.current { opacity: 0.55; }
+    .mc-new-btn {
+      background: rgba(0, 200, 83, 0.16); border: 1px solid rgba(0, 200, 83, 0.45);
+      color: #69f0ae; padding: 9px 12px; border-radius: 10px; font-weight: 600; cursor: pointer;
+      display: none; align-items: center; gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -767,6 +803,7 @@
           <button class="menu-item-btn" id="quickSyncBtn">⚡ Cập nhật nhanh (JSON & CSV)</button>
           <button class="menu-item-btn" id="scanAndroidInboxBtn">📥 Quét _Moi_tu_android</button>
           <button class="menu-item-btn" id="rescanBtn">🔄 Quét toàn bộ (Full + Xuất JSON)</button>
+          <button class="menu-item-btn" id="exportMoveQueueBtn" style="display:none; color:#69f0ae;">📤 Xuất lệnh chuyển kênh (0)</button>
         </div>
       </div>
     </div>
@@ -826,6 +863,7 @@
     </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
       <button id="batchFavBtn" title="Thêm vào Yêu thích">❤️ Thích</button>
+      <button id="batchMoveChBtn" title="Chuyển các video đã chọn sang kênh khác">📁 Chuyển kênh</button>
       <button id="batchWatchedBtn" title="Đánh dấu đã xem (ẩn NEW)">✅ Đã xem</button>
       <button id="batchUnwatchedBtn" title="Đánh dấu chưa xem (hiện NEW)">🆕 Chưa xem</button>
       <button class="primary" id="exitSelectBtn">✕ Xong</button>
@@ -880,6 +918,7 @@
               <div style="font-size:0.78rem; color:var(--subtext);" id="watchSubInfo"></div>
             </div>
           </div>
+          <button class="fav-btn" id="watchMoveChBtn" title="Chuyển kênh">📁 Chuyển kênh</button>
           <button class="fav-btn" id="watchFavBtn">🤍 Thích</button>
         </div>
 
@@ -948,6 +987,7 @@
           <div style="display:flex; gap:8px; align-items:center;">
             <button class="shorts-pill-btn" id="shortsPlayPauseBtn">⏸</button>
             <button class="shorts-pill-btn" id="shortsMuteBtn" title="Bật/Tắt tiếng">🔇</button>
+            <button class="shorts-pill-btn" id="shortsMoveChBtn" title="Chuyển kênh">📁 Kênh</button>
           </div>
           <button class="shorts-pill-btn" id="shortsLoopModeBtn" title="Chế độ khi hết clip">🔁 Lặp lại</button>
         </div>
@@ -1021,7 +1061,21 @@
       </div>
     </div>
   </div>
-
+<div id="moveChannelModal">
+    <div class="mc-box">
+      <div class="mc-head">
+        <span id="mcModalTitle">📁 Chuyển kênh</span>
+        <button id="closeMcModalBtn" style="padding:4px 10px;">✕</button>
+      </div>
+      <div class="mc-search-wrap">
+        <input type="search" id="mcSearchInput" placeholder="Gõ lọc kênh hoặc nhập tên kênh mới..." autocomplete="off" />
+      </div>
+      <div class="mc-list">
+        <div class="mc-new-btn" id="mcCreateNewBtn"></div>
+        <div id="mcChannelList" style="display:flex; flex-direction:column; gap:6px;"></div>
+      </div>
+    </div>
+  </div>
   <script>
     // Tự động đọc số phiên bản từ dòng CACHE_NAME bên trong file sw.js
     fetch('./sw.js', { cache: 'no-store' })
@@ -1553,6 +1607,7 @@
         ].join(' | ').toLowerCase();
         const noAccentBlob = rawSearchBlob.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
         const dur = parseDurationStr(row.thoi_luong) || saved.duration || 0;
+        const qual = row.chat_luong || saved.quality || '';
 
         merged.push({
           fileName: vf.fileName,
@@ -1561,7 +1616,7 @@
           title: row.ten_hien_thi || vf.baseName,
           series: row.bo_phim || '',
           episode: row.tap || '',
-          channel: row.kenh || vf.folderChannel,
+          channel: getQueuedChannelOverride(vf.fileName) || row.kenh || vf.folderChannel,
           year: row.nam || '',
           country: row.quoc_gia || '',
           director: row.dao_dien || '',
@@ -1572,6 +1627,7 @@
           searchClean: noAccentBlob,
           desc: row.mo_ta || '',
           duration: dur,
+          quality: qual,
           isShort: !!vf.isShortFolder || (dur > 0 && dur <= 120),
           progress: saved.progress || 0,
           liked: !!saved.liked,
@@ -1829,6 +1885,7 @@
             tempVid.src = url;
             tempVid.onloadedmetadata = () => {
               if (!vid.duration) vid.duration = tempVid.duration || 0;
+              if (!vid.quality) vid.quality = detectQualityLabel(tempVid.videoWidth, tempVid.videoHeight);
               if (!vid.thumbUrl) {
                 tempVid.currentTime = Math.min(4, (vid.duration * 0.12) || 1);
               } else {
@@ -1854,12 +1911,28 @@
       await dbPut('videos', {
         fileName: vid.fileName,
         duration: vid.duration,
+        quality: vid.quality || '',
         progress: vid.progress,
         liked: vid.liked,
         autoThumb: vid.autoThumb
       });
     }
 
+    function detectQualityLabel(w, h) {
+      const shortSide = Math.min(w || 0, h || 0);
+      if (shortSide >= 2160) return '4K';
+      if (shortSide >= 1440) return '2K';
+      if (shortSide >= 1080) return '1080p';
+      if (shortSide >= 720) return '720p';
+      if (shortSide > 0) return '480p';
+      return '';
+    }
+
+    function renderQualityBadgeHtml(q) {
+      if (!q) return '';
+      const isHigh = /^(4K|2K|1080p|2160p|1440p)$/i.test(q);
+      return `<span class="quality-badge ${isHigh ? 'hd-high' : ''}">${escapeHtml(q)}</span>`;
+    }
     // --- Render Home (Channel Bar + Continue Watching + YouTube Grid) ---
     function renderChannelBar() {
       const bar = document.getElementById('channelBar');
@@ -2145,6 +2218,7 @@
           item.innerHTML = `
             <div class="thumb-wrap">
               <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+              ${renderQualityBadgeHtml(vid.quality)}
               <span class="duration-badge">${formatTime(vid.duration)}</span>
               <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
             </div>
@@ -2799,6 +2873,8 @@
         mainVideo.onloadedmetadata = () => {
           if (currentVid !== vid) return;
           vid.duration = mainVideo.duration;
+          const detQ = detectQualityLabel(mainVideo.videoWidth, mainVideo.videoHeight);
+          if (detQ && vid.quality !== detQ) { vid.quality = detQ; saveVideoState(vid); }
           seekSlider.max = mainVideo.duration;
           if (vid.progress > 1 && vid.progress < vid.duration - 5) {
             mainVideo.currentTime = vid.progress;
@@ -3913,6 +3989,163 @@
     document.getElementById('batchFavBtn').onclick = () => applyBatchAction('FAV');
     document.getElementById('batchWatchedBtn').onclick = () => applyBatchAction('WATCHED');
     document.getElementById('batchUnwatchedBtn').onclick = () => applyBatchAction('UNWATCHED');
+
+    // === HỆ THỐNG CHUYỂN KÊNH NHANH & XUẤT LỆNH CHO PC ===
+    let moveChannelQueue = JSON.parse(localStorage.getItem('mytube_move_ch_queue') || '{}');
+    let pendingMoveVideos = [];
+
+    function getQueuedChannelOverride(fileName) {
+      return moveChannelQueue[fileName] || null;
+    }
+
+    function updateExportMoveBtnUI() {
+      const count = Object.keys(moveChannelQueue).length;
+      const btn = document.getElementById('exportMoveQueueBtn');
+      if (!btn) return;
+      if (count > 0) {
+        btn.style.display = 'flex';
+        btn.textContent = `📤 Xuất lệnh chuyển kênh (${count})`;
+      } else {
+        btn.style.display = 'none';
+      }
+    }
+    updateExportMoveBtnUI();
+
+    function openMoveChannelModal(videoList) {
+      if (!videoList || !videoList.length) return;
+      pendingMoveVideos = videoList;
+      const modal = document.getElementById('moveChannelModal');
+      const titleEl = document.getElementById('mcModalTitle');
+      const searchEl = document.getElementById('mcSearchInput');
+
+      titleEl.textContent = videoList.length === 1
+        ? `📁 Chuyển kênh: ${videoList[0].title}`
+        : `📁 Chuyển kênh cho ${videoList.length} video`;
+      searchEl.value = '';
+      renderMoveChannelList('');
+      modal.classList.add('open');
+      setTimeout(() => searchEl.focus(), 80);
+    }
+
+    function renderMoveChannelList(filterText) {
+      const q = filterText.trim().toLowerCase();
+      const cleanQ = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+      const listEl = document.getElementById('mcChannelList');
+      const newBtn = document.getElementById('mcCreateNewBtn');
+
+      const channels = [...new Set([
+        ...allVideos.map(v => v.channel),
+        ...Object.keys(channelAvatars).map(k => {
+          const found = allVideos.find(v => v.channel.toLowerCase() === k);
+          return found ? found.channel : k;
+        })
+      ])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+      const curCh = pendingMoveVideos.length === 1 ? pendingMoveVideos[0].channel : '';
+      const exactExists = channels.some(c => c.toLowerCase() === q);
+
+      if (filterText.trim() && !exactExists) {
+        newBtn.style.display = 'flex';
+        newBtn.textContent = `➕ Tạo kênh mới: "${filterText.trim()}"`;
+        newBtn.onclick = () => applyMoveChannel(filterText.trim());
+      } else {
+        newBtn.style.display = 'none';
+      }
+
+      const filtered = channels.filter(ch => {
+        if (!q) return true;
+        const cLow = ch.toLowerCase();
+        const cClean = cLow.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+        return cLow.includes(q) || cClean.includes(cleanQ);
+      });
+
+      listEl.innerHTML = '';
+      filtered.forEach(ch => {
+        const isCur = ch === curCh;
+        const av = channelAvatars[ch.toLowerCase()];
+        const avHtml = av
+          ? `<img class="yt-avatar" style="width:30px;height:30px;" src="${av}" alt="">`
+          : `<div class="yt-avatar" style="width:30px;height:30px;font-size:0.82rem;">${escapeHtml(ch.charAt(0).toUpperCase())}</div>`;
+
+        const row = document.createElement('div');
+        row.className = 'mc-item' + (isCur ? ' current' : '');
+        row.innerHTML = `${avHtml}<span style="flex:1;font-weight:600;font-size:0.9rem;">${escapeHtml(ch)}</span>${isCur ? '<span style="font-size:0.75rem;color:#aaa;">Hiện tại</span>' : ''}`;
+        row.onclick = () => applyMoveChannel(ch);
+        listEl.appendChild(row);
+      });
+    }
+
+    function applyMoveChannel(targetChannel) {
+      pendingMoveVideos.forEach(vid => {
+        vid.channel = targetChannel;
+        moveChannelQueue[vid.fileName] = targetChannel;
+      });
+      localStorage.setItem('mytube_move_ch_queue', JSON.stringify(moveChannelQueue));
+      updateExportMoveBtnUI();
+      document.getElementById('moveChannelModal').classList.remove('open');
+
+      if (currentVid && pendingMoveVideos.some(v => v.fileName === currentVid.fileName)) {
+        document.getElementById('watchChName').textContent = targetChannel;
+      }
+      if (shortsPlaylist[currentShortIdx] && pendingMoveVideos.some(v => v.fileName === shortsPlaylist[currentShortIdx].fileName)) {
+        document.getElementById('shortsChannel').textContent = `@${targetChannel}`;
+      }
+      if (isSelectMode) setSelectMode(false);
+      renderChannelBar();
+      renderHome();
+    }
+
+    document.getElementById('mcSearchInput').oninput = (e) => renderMoveChannelList(e.target.value);
+    document.getElementById('closeMcModalBtn').onclick = () => document.getElementById('moveChannelModal').classList.remove('open');
+    document.getElementById('watchMoveChBtn').onclick = () => { if (currentVid) openMoveChannelModal([currentVid]); };
+    document.getElementById('shortsMoveChBtn').onclick = (e) => {
+      e.stopPropagation();
+      if (shortsPlaylist[currentShortIdx]) openMoveChannelModal([shortsPlaylist[currentShortIdx]]);
+    };
+    document.getElementById('batchMoveChBtn').onclick = () => {
+      const list = allVideos.filter(v => selectedFiles.has(v.fileName));
+      if (list.length) openMoveChannelModal(list);
+    };
+
+    document.getElementById('exportMoveQueueBtn').onclick = async () => {
+      moreMenuDropdown.classList.remove('open');
+      const entries = Object.entries(moveChannelQueue).map(([fileName, newChannel]) => ({ fileName, newChannel }));
+      if (!entries.length) return;
+
+      const jsonContent = JSON.stringify({ exportedAt: new Date().toISOString(), moves: entries }, null, 2);
+
+      // Thử lưu thẳng vào thư mục gốc kho nếu trên PC (có quyền readwrite), ngược lại tải về Download trên Android
+      let savedDirect = false;
+      const dirHandle = await getActiveDirHandle();
+      if (dirHandle && !isAndroidDevice) {
+        try {
+          if ((await dirHandle.requestPermission({ mode: 'readwrite' })) === 'granted') {
+            const fh = await dirHandle.getFileHandle('move_channel_queue.json', { create: true });
+            const w = await fh.createWritable();
+            await w.write(jsonContent);
+            await w.close();
+            savedDirect = true;
+          }
+        } catch (e) {}
+      }
+
+      if (!savedDirect) {
+        const blob = new Blob([jsonContent], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'move_channel_queue.json';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+
+      if (confirm(savedDirect
+        ? '✅ Đã xuất trực tiếp tệp move_channel_queue.json vào thư mục kho! Xóa hàng đợi trên trình duyệt?'
+        : '📥 Đã tải tệp move_channel_queue.json về thư mục Download! Xóa hàng đợi trên trình duyệt?')) {
+        moveChannelQueue = {};
+        localStorage.removeItem('mytube_move_ch_queue');
+        updateExportMoveBtnUI();
+      }
+    };
         // --- Hỗ trợ dùng chuột cuộn ngang (Lăn chuột + Kéo chuột trái) cho Thanh Kênh & Tiếp tục xem ---
     function enableMouseHorizontalScroll(el) {
       if (!el) return;
@@ -4072,6 +4305,8 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
           if (shortsVideo.videoWidth > shortsVideo.videoHeight) {
             shortsStage.classList.add('landscape-short');
           }
+          const detQ = detectQualityLabel(shortsVideo.videoWidth, shortsVideo.videoHeight);
+          if (detQ && vid.quality !== detQ) { vid.quality = detQ; saveVideoState(vid); }
           shortsSeekSlider.max = shortsVideo.duration || 100;
           shortsTimeDisplay.textContent = `00:00 / ${formatTime(shortsVideo.duration)}`;
           if (vid.progress === 0) { vid.progress = 1; saveVideoState(vid); }
