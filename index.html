@@ -1260,7 +1260,6 @@
     }
 
     // Hàng đợi đọc ảnh bìa tối đa 2 luồng đồng thời & tự nhường 100% đường truyền khi mở xem phim
-
     const imgTaskQueue = [];
     let activeImgWorkers = 0;
     const MAX_CONCURRENT_IMG_READS = 2;
@@ -1277,7 +1276,7 @@
       }
     }
 
-    function enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl = null) {
+    function enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl = null, attempt = 0) {
       if (!handleOrPath || !imgEl) return;
       imgTaskQueue.push(async () => {
         if (!document.body.contains(imgEl)) return;
@@ -1286,12 +1285,19 @@
           const url = URL.createObjectURL(f);
           imgEl.src = url;
           if (onLoadedUrl) onLoadedUrl(url);
-        } catch (e) {}
+        } catch (e) {
+          // Nếu 2 luồng đầu tiên đọc sớm lúc dirHandle vừa khởi tạo bị vấp -> Tự động thử lại sau 350ms / 800ms
+          if (attempt < 2 && document.body.contains(imgEl)) {
+            setTimeout(() => {
+              enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl, attempt + 1);
+            }, attempt === 0 ? 350 : 800);
+          }
+        }
       });
       pumpImgQueue();
     }
-
     // Hàm đọc tệp thông minh: Hỗ trợ cả FileSystemFileHandle thật lẫn chuỗi đường dẫn relPath từ JSON
+
     async function readFileSmart(handleOrPath, customRoot = null) {
       if (!handleOrPath) throw new Error('Thiếu tham chiếu tệp');
       if (typeof handleOrPath === 'string') {
@@ -2310,7 +2316,7 @@
           item.className = 'cw-card';
           item.innerHTML = `
             <div class="thumb-wrap">
-              <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
+              <img src="${vid.thumbUrl || ''}" alt="" draggable="false" />
               ${renderQualityBadgeHtml(vid.quality)}
               <span class="duration-badge">${formatTime(vid.duration)}</span>
               <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
@@ -2321,6 +2327,7 @@
           if (!vid.thumbUrl && vid.thumbHandle) {
             enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
           }
+          // Bấm vào bất kỳ vị trí nào trên thẻ Tiếp tục xem -> Mở phát video ngay lập tức
           item.onclick = () => { stopActivePreview(); openWatchPage(vid, inProgress); };
           cwRow.appendChild(item);
         });
