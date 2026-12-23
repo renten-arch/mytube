@@ -1191,205 +1191,74 @@
 
     async function getActiveDirHandle() {
       if (!activeWsId) return null;
-      return await dbGet('handles', `dir_${activeWsId}`);
-    }
-
-    // === HÀM CHỌN THƯ MỤC TƯƠNG THÍCH CẢ PC LẪN ANDROID USB OTG ===
-    const isAndroidDevice = /Android/i.test(navigator.userAgent);
-
-    function pickDirCompatible() {
-      // Trên Android USB OTG ưu tiên gọi thẳng mode: 'read' ngay trong tích tắc chạm để không mất User Gesture
-      if (isAndroidDevice) {
-        return window.showDirectoryPicker({ mode: 'read' });
+      if (sessionRootHandle && sessionRootWsId === activeWsId) return sessionRootHandle;
+      const h = await dbGet('handles', `dir_${activeWsId}`);
+      if (h) {
+        sessionRootHandle = h;
+        sessionRootWsId = activeWsId;
       }
-      return window.showDirectoryPicker({ mode: 'readwrite' }).catch((err) => {
-        if (err.name === 'AbortError') throw err;
-        return window.showDirectoryPicker({ mode: 'read' });
-      });
+      return h;
     }
 
-    // Thêm kho mới (Gọi pickDirCompatible ngay dòng đầu tiên để giữ User Activation trên Android)
-    async function addNewWorkspace() {
-      try {
-        const dirHandle = await pickDirCompatible();
-        const customName = prompt('Đặt tên gợi nhớ cho kho phim này:', dirHandle.name || 'Kho Mới');
-        if (customName === null) return;
+    // Bộ nhớ đệm con trỏ thư mục trong phiên làm việc (tránh gọi SAF lặp lại hàng trăm lần)
+    let sessionRootHandle = null;
+    let sessionRootWsId = null;
+    const sessionDirCache = new Map();
 
-        const id = 'ws_' + Date.now();
-        const finalName = customName.trim() || dirHandle.name || 'Kho Mới';
-        workspacesList.push({ id, name: finalName });
-        activeWsId = id;
-        localStorage.setItem('mytube_active_ws', id);
-
-        await dbPut('handles', dirHandle, `dir_${id}`);
-        await dbPut('cache', workspacesList, 'workspaces_meta');
-        renderWorkspaceUI();
-        await loadWorkspace(dirHandle, 'FAST_SYNC');
-      } catch (err) {
-        if (err.name !== 'AbortError') alert(`Lỗi mở thư mục (${err.name}): ${err.message}`);
-      }
+    function clearSessionHandleCache() {
+      sessionRootHandle = null;
+      sessionRootWsId = null;
+      sessionDirCache.clear();
     }
 
-    // Đổi tên kho hiện tại
-    async function renameCurrentWorkspace() {
-      const curWs = workspacesList.find(w => w.id === activeWsId);
-      if (!curWs) return;
-      const newName = prompt('Nhập tên mới cho kho hiện tại:', curWs.name);
-      if (!newName || !newName.trim()) return;
-      curWs.name = newName.trim();
-      await dbPut('cache', workspacesList, 'workspaces_meta');
-      renderWorkspaceUI();
-    }
-
-    // Chọn lại thư mục nếu đổi tên folder tổng (Gọi pickDirCompatible ngay đầu hàm, tuyệt đối không await trước đó)
-    async function relinkCurrentWorkspace() {
-      if (!activeWsId || !workspacesList.some(w => w.id === activeWsId)) {
-        return addNewWorkspace();
-      }
-      try {
-        const dirHandle = await pickDirCompatible();
-        await dbPut('handles', dirHandle, `dir_${activeWsId}`);
-        await loadWorkspace(dirHandle, 'FAST_SYNC');
-      } catch (err) {
-        if (err.name !== 'AbortError') alert(`Lỗi chọn lại thư mục (${err.name}): ${err.message}`);
-      }
-    }
-    // Xóa kho hiện tại khỏi danh sách (Không xóa file trên ổ cứng)
-    async function deleteCurrentWorkspace() {
-      const curWs = workspacesList.find(w => w.id === activeWsId);
-      if (!curWs) return;
-      if (!confirm(`Xóa hồ sơ "${curWs.name}" khỏi danh sách? (Tệp phim trên ổ cứng vẫn giữ nguyên)`)) return;
-
-      const delId = curWs.id;
-      workspacesList = workspacesList.filter(w => w.id !== delId);
-      await dbDelete('handles', `dir_${delId}`);
-      await dbDelete('cache', `data_${delId}`);
-      await dbPut('cache', workspacesList, 'workspaces_meta');
-
-      activeWsId = workspacesList[0] ? workspacesList[0].id : null;
-      localStorage.setItem('mytube_active_ws', activeWsId || '');
-      renderWorkspaceUI();
-
-      if (activeWsId) {
-        await restoreLastDirectory();
-      } else {
-        allVideos = [];
-        document.getElementById('channelBar').style.display = 'none';
-        document.getElementById('cwSection').style.display = 'none';
-        document.getElementById('newSection').style.display = 'none';
-        document.getElementById('shortsSection').style.display = 'none';
-        document.getElementById('videoGrid').innerHTML = '';
-        document.getElementById('emptyState').style.display = 'flex';
-        document.getElementById('emptyState').innerHTML = `
-          <h3>Chưa chọn thư mục phim</h3>
-          <p>Chọn thư mục gốc chứa video, <b>data.csv</b> (tùy chọn) và <b>actors.csv</b> (tùy chọn).</p>
-          <button class="primary" onclick="addNewWorkspace()">📂 Chọn thư mục phim</button>
-        `;
-      }
-    }
-
-    const VIDEO_EXTS = ['.mp4', '.webm', '.mkv', '.mov', '.avi', '.m4v'];
-    const IMG_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
-
-    async function pickDirectory() {
-      await addNewWorkspace();
-    }
-
-    async function restoreLastDirectory() {
-      await initWorkspaces();
-      const dirHandle = await getActiveDirHandle();
-      if (!dirHandle) return;
-
-      // Xóa URL ảnh đại diện kênh cũ khi chuyển kho
-      Object.values(channelAvatars).forEach(u => { if (u && u.startsWith('blob:')) URL.revokeObjectURL(u); });
-      channelAvatars = {};
-      activeChannel = 'ALL';
-      searchQuery = '';
-      document.getElementById('searchInput').value = '';
-      if ((await dirHandle.queryPermission({ mode: 'readwrite' })) === 'granted' ||
-          (await dirHandle.queryPermission({ mode: 'read' })) === 'granted') {
-        const isOnline = await verifyDriveConnected(dirHandle);
-        setOfflineBanner(!isOnline);
-        await loadWorkspace(dirHandle, 'CACHE');
-      } else {
-        setOfflineBanner(false);
-        const curWs = workspacesList.find(w => w.id === activeWsId);
-        document.getElementById('emptyState').style.display = 'flex';
-        document.getElementById('videoGrid').innerHTML = '';
-        document.getElementById('channelBar').style.display = 'none';
-        document.getElementById('cwSection').style.display = 'none';
-        document.getElementById('newSection').style.display = 'none';
-        document.getElementById('shortsSection').style.display = 'none';
-        document.getElementById('emptyState').innerHTML = `
-          <h3>Đã kết nối: ${escapeHtml(curWs ? curWs.name : 'Kho phim')}</h3>
-          <p>Bấm nút bên dưới để cấp lại quyền đọc/ghi cho trình duyệt.</p>
-          <button class="primary" onclick="requestSavedPermission()">🔓 Mở lại kho phim</button>
-        `;
-      }
-    }
-
-    function setOfflineBanner(isOffline) {
-      const banner = document.getElementById('offlineDriveBanner');
-      if (!banner) return;
-      if (!isOffline) {
-        banner.style.display = 'none';
-        return;
-      }
-      const curWs = workspacesList.find(w => w.id === activeWsId);
-      const wsName = curWs ? curWs.name : 'Kho phim';
-      banner.textContent = `⚠️ Kho "${wsName}" đang ngoại tuyến — Bấm vào đây để thử kết nối lại`;
-      banner.style.display = 'block';
-    }
-
-    document.getElementById('offlineDriveBanner').onclick = async () => {
-      const dirHandle = await getActiveDirHandle();
-      if (!dirHandle) return;
-      try {
-        const perm = await dirHandle.requestPermission({ mode: 'read' });
-        if (perm === 'granted' && (await verifyDriveConnected(dirHandle))) {
-          setOfflineBanner(false);
-          await loadWorkspace(dirHandle, 'CACHE');
-        } else {
-          alert('⚠️ Ổ cứng vẫn chưa kết nối.');
-        }
-      } catch (e) {
-        alert('⚠️ Ổ cứng vẫn chưa kết nối.');
-      }
-    };
-
-    async function verifyDriveConnected(dirHandle) {
-      try {
-        for await (const _ of dirHandle.values()) { break; }
-        return true;
-      } catch (err) { return false; }
-    }
-
-    async function requestSavedPermission() {
-      const dirHandle = await getActiveDirHandle();
-      if (!dirHandle) return addNewWorkspace();
-      try {
-        let perm = await dirHandle.requestPermission({ mode: 'readwrite' });
-        if (perm !== 'granted') perm = await dirHandle.requestPermission({ mode: 'read' });
-        if (perm === 'granted') {
-          if (!(await verifyDriveConnected(dirHandle))) {
-            alert('⚠️ Chưa cắm ổ cứng hoặc ổ cứng vừa bị ngắt kết nối! Vui lòng kiểm tra cáp USB OTG và thử lại.');
-            return;
-          }
-          await loadWorkspace(dirHandle, 'CACHE');
-        }
-      } catch (err) {
-        alert('⚠️ Không thể truy cập thư mục kho phim. Nếu bạn vừa đổi tên thư mục tổng, hãy bấm Menu ⋮ -> 📂 để chọn lại thư mục.');
-      }
-    }
-
-   
     async function resolveHandleByRelPath(rootHandle, relPath) {
       const parts = relPath.split('/').filter(Boolean);
+      const fileName = parts.pop();
       let cur = rootHandle;
-      for (let i = 0; i < parts.length - 1; i++) {
-        cur = await cur.getDirectoryHandle(parts[i]);
+
+      if (parts.length > 0) {
+        const dirKey = `${activeWsId}:${parts.join('/')}`;
+        if (sessionDirCache.has(dirKey)) {
+          cur = sessionDirCache.get(dirKey);
+        } else {
+          for (let i = 0; i < parts.length; i++) {
+            cur = await cur.getDirectoryHandle(parts[i]);
+          }
+          sessionDirCache.set(dirKey, cur);
+        }
       }
-      return await cur.getFileHandle(parts[parts.length - 1]);
+      return await cur.getFileHandle(fileName);
+    }
+
+    // Hàng đợi đọc ảnh bìa tối đa 2 luồng đồng thời & tự nhường 100% đường truyền khi mở xem phim
+    const imgTaskQueue = [];
+    let activeImgWorkers = 0;
+    const MAX_CONCURRENT_IMG_READS = 2;
+
+    function pumpImgQueue() {
+      if (isWatchingNow) return;
+      while (activeImgWorkers < MAX_CONCURRENT_IMG_READS && imgTaskQueue.length > 0) {
+        const task = imgTaskQueue.shift();
+        activeImgWorkers++;
+        task().finally(() => {
+          activeImgWorkers--;
+          if (!isWatchingNow) pumpImgQueue();
+        });
+      }
+    }
+
+    function enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl = null) {
+      if (!handleOrPath || !imgEl) return;
+      imgTaskQueue.push(async () => {
+        if (!document.body.contains(imgEl)) return;
+        try {
+          const f = await readFileSmart(handleOrPath);
+          const url = URL.createObjectURL(f);
+          imgEl.src = url;
+          if (onLoadedUrl) onLoadedUrl(url);
+        } catch (e) {}
+      });
+      pumpImgQueue();
     }
 
     // Hàm đọc tệp thông minh: Hỗ trợ cả FileSystemFileHandle thật lẫn chuỗi đường dẫn relPath từ JSON
@@ -2207,12 +2076,12 @@
       // 3. Dải ngang Tiếp tục xem
       const cwSec = document.getElementById('cwSection');
       const cwRow = document.getElementById('cwRow');
-      const inProgress = allVideos.filter(v => !v.isShort && v.duration > 0 && v.progress > 3 && (v.progress / v.duration) < 0.9);
+      const inProgress = allVideos.filter(v => !v.isShort && v.progress > 3 && (v.duration === 0 || (v.progress / v.duration) < 0.9));
       if (inProgress.length && activeChannel === 'ALL' && !isSearchingOrAdv) {
         cwSec.style.display = 'block';
         cwRow.innerHTML = '';
         inProgress.slice(0, 12).forEach((vid) => {
-          const pct = Math.min(100, (vid.progress / vid.duration) * 100);
+          const pct = vid.duration > 0 ? Math.min(100, (vid.progress / vid.duration) * 100) : 5;
           const item = document.createElement('div');
           item.className = 'cw-card';
           item.innerHTML = `
@@ -2224,14 +2093,16 @@
             </div>
             <div class="yt-title">${escapeHtml(vid.title)}</div>
           `;
+          const thumbWrap = item.querySelector('.thumb-wrap');
+          const imgEl = item.querySelector('img');
           if (!vid.thumbUrl && vid.thumbHandle) {
-            readFileSmart(vid.thumbHandle).then(f => {
-              vid.thumbUrl = URL.createObjectURL(f);
-              const imgEl = item.querySelector('img');
-              if (imgEl) imgEl.src = vid.thumbUrl;
-            }).catch(() => {});
+            enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
           }
-          item.onclick = () => openWatchPage(vid, inProgress);
+          thumbWrap.onclick = (e) => {
+            e.stopPropagation();
+            activePreviewThumb === thumbWrap ? stopActivePreview() : runPreviewOnElement(thumbWrap, vid);
+          };
+          item.querySelector('.yt-title').onclick = () => { stopActivePreview(); openWatchPage(vid, inProgress); };
           cwRow.appendChild(item);
         });
       } else {
@@ -2255,30 +2126,32 @@
             <div class="thumb-wrap">
               <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
               <span class="new-badge">NEW</span>
+              ${renderQualityBadgeHtml(vid.quality)}
               <span class="duration-badge">${formatTime(vid.duration)}</span>
             </div>
             <div class="yt-title">${escapeHtml(vid.title)}</div>
             <div class="yt-channel" style="margin-top:-2px;">${escapeHtml(vid.channel)}</div>
           `;
+          const thumbWrap = item.querySelector('.thumb-wrap');
+          const imgEl = item.querySelector('img');
           if (!vid.thumbUrl && vid.thumbHandle) {
-            readFileSmart(vid.thumbHandle).then(f => {
-              vid.thumbUrl = URL.createObjectURL(f);
-              const imgEl = item.querySelector('img');
-              if (imgEl) imgEl.src = vid.thumbUrl;
-            }).catch(() => {});
+            enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
           }
-          item.onclick = () => openWatchPage(vid, allNewVideos);
+          thumbWrap.onclick = (e) => {
+            e.stopPropagation();
+            activePreviewThumb === thumbWrap ? stopActivePreview() : runPreviewOnElement(thumbWrap, vid);
+          };
+          item.querySelector('.yt-title').onclick = () => { stopActivePreview(); openWatchPage(vid, allNewVideos); };
+          item.querySelector('.yt-channel').onclick = (e) => { e.stopPropagation(); stopActivePreview(); setChannel(vid.channel); };
           newRow.appendChild(item);
         });
       } else {
         newSec.style.display = 'none';
       }
 
-      // 5. Lọc danh sách tổng (Hỗ trợ đa từ khóa rời rạc + Lọc nâng cao nhiều điều kiện)
+      // 5. Lọc danh sách tổng
       let matchedAll = allVideos.filter(v => {
-        if (hasActiveAdvFilter()) {
-          return matchAdvancedFilter(v);
-        }
+        if (hasActiveAdvFilter()) return matchAdvancedFilter(v);
         if (activeChannel === 'SHORTS' && !v.isShort) return false;
         if (isSpecificChannel) {
           if (v.channel !== activeChannel) return false;
@@ -2293,7 +2166,7 @@
         return matchSmartTokens(v, q);
       });
 
-      // 6. Dải ngang Shorts (Trang chủ hiện tất cả Shorts; Khi tìm kiếm tách riêng Shorts khớp từ khóa lên trên)
+      // 6. Dải ngang Shorts (Có đầy đủ nhãn chất lượng)
       const shortsSec = document.getElementById('shortsSection');
       const shortsRow = document.getElementById('shortsRow');
       const shortsTitleSpan = shortsSec.querySelector('.section-title span');
@@ -2325,25 +2198,23 @@
             <div class="short-thumb-wrap">
               <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
               ${vid.progress === 0 ? `<span class="new-badge">NEW</span>` : ''}
+              ${renderQualityBadgeHtml(vid.quality)}
               <span class="duration-badge">${formatTime(vid.duration)}</span>
             </div>
             <div class="yt-title" style="font-size:0.84rem;">${escapeHtml(vid.title)}</div>
           `;
+          const imgEl = item.querySelector('img');
           if (!vid.thumbUrl && vid.thumbHandle) {
-            readFileSmart(vid.thumbHandle).then(f => {
-              vid.thumbUrl = URL.createObjectURL(f);
-              const imgEl = item.querySelector('img');
-              if (imgEl) imgEl.src = vid.thumbUrl;
-            }).catch(() => {});
+            enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
           }
-          item.onclick = () => openShortsPlayer(shortsToShow, idx);
+          item.onclick = () => { stopActivePreview(); openShortsPlayer(shortsToShow, idx); };
           shortsRow.appendChild(item);
         });
       } else {
         shortsSec.style.display = 'none';
       }
 
-      // 7. Lưới danh sách chính bên dưới (Nếu đang tìm kiếm -> chỉ chứa Video dài để không lệch khung hình với Shorts)
+      // 7. Lưới danh sách chính bên dưới
       const isViewingShortsGrid = (!isSearchingOrAdv) && ((activeChannel === 'SHORTS') || (isSpecificChannel && activeChannelTab === 'SHORTS'));
       if (isViewingShortsGrid) {
         grid.classList.add('shorts-mode');
@@ -2412,7 +2283,7 @@
 
           const row = document.createElement('div');
           row.className = 'new-row';
-
+          
           chVids.slice(0, 20).forEach(vid => {
             const pct = vid.duration > 0 ? Math.min(100, (vid.progress / vid.duration) * 100) : 0;
             const isNew = vid.progress === 0;
@@ -2422,22 +2293,25 @@
               <div class="thumb-wrap">
                 <img src="${vid.thumbUrl || ''}" alt="" loading="lazy" draggable="false" />
                 ${isNew ? `<span class="new-badge">NEW</span>` : ''}
+                ${renderQualityBadgeHtml(vid.quality)}
                 <span class="duration-badge">${formatTime(vid.duration)}</span>
                 <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
               </div>
               <div class="yt-title">${escapeHtml(vid.title)}</div>
             `;
+            const thumbWrap = item.querySelector('.thumb-wrap');
+            const imgEl = item.querySelector('img');
             if (!vid.thumbUrl && vid.thumbHandle) {
-              readFileSmart(vid.thumbHandle).then(f => {
-                vid.thumbUrl = URL.createObjectURL(f);
-                const imgEl = item.querySelector('img');
-                if (imgEl) imgEl.src = vid.thumbUrl;
-              }).catch(() => {});
-            }
-            item.onclick = () => openWatchPage(vid, chVids);
+          const imgEl = card.querySelector(`.${wrapClass} img`);
+          enqueueThumbLoad(vid.thumbHandle, imgEl, (u) => { vid.thumbUrl = u; });
+        }
+            thumbWrap.onclick = (e) => {
+              e.stopPropagation();
+              activePreviewThumb === thumbWrap ? stopActivePreview() : runPreviewOnElement(thumbWrap, vid);
+            };
+            item.querySelector('.yt-title').onclick = () => { stopActivePreview(); openWatchPage(vid, chVids); };
             row.appendChild(item);
           });
-
           enableMouseHorizontalScroll(row);
           shelf.appendChild(head);
           shelf.appendChild(row);
@@ -3047,11 +2921,16 @@
       }
     };
     // --- Player Controls, Touch Lock, Landscape Fullscreen & Live Frame Scrubbing ---
-    function closeWatchPage() {
+   async function closeWatchPage() {
       isWatchingNow = false;
       if (currentVid) {
-        if (mainVideo.currentTime > 1) currentVid.progress = mainVideo.currentTime;
-        saveVideoState(currentVid);
+        if (!currentVid.isShort && mainVideo.currentTime > 1) {
+          currentVid.progress = mainVideo.currentTime;
+        }
+        if (mainVideo.duration > 0 && !isNaN(mainVideo.duration)) {
+          currentVid.duration = mainVideo.duration;
+        }
+        await saveVideoState(currentVid);
       }
       unlockSpeed(true);
       setTouchLock(false);
@@ -3061,8 +2940,8 @@
       exitLandscapeFullscreen();
       watchPage.classList.remove('open');
       renderHome();
+      pumpImgQueue();
     }
-
     document.getElementById('closeWatchBtn').onclick = closeWatchPage;
     document.getElementById('errCloseBtn').onclick = closeWatchPage;
 
@@ -4371,6 +4250,7 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       if (shortsUrl) { URL.revokeObjectURL(shortsUrl); shortsUrl = null; }
       shortsPage.classList.remove('open');
       renderHome();
+      pumpImgQueue();
     }
 
     document.getElementById('closeShortsBtn').onclick = (e) => { e.stopPropagation(); closeShortsPlayer(); };
@@ -4503,7 +4383,15 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       document.getElementById('libTabActors').classList.remove('active');
       renderHome();
     };
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+        if ('serviceWorker' in navigator) {
+      let swRefreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (swRefreshing) return;
+        swRefreshing = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
 
     // === LOGIC BUBBLE TAB HÌNH TRỤ DỌC (THUẦN CHUỘT / EXTENDED MODE) ===
     (function initScrollBubble() {
