@@ -1377,7 +1377,7 @@
         await dbPut('handles', dirHandle, `dir_${id}`);
         await dbPut('cache', workspacesList, 'workspaces_meta');
         renderWorkspaceUI();
-        await loadWorkspace(dirHandle, 'FAST_SYNC');
+        await loadWorkspace(dirHandle, isAndroidDevice ? 'FULL_BG' : 'FAST_SYNC');
       } catch (err) {
         if (err.name !== 'AbortError') alert(`Lỗi mở thư mục (${err.name}): ${err.message}`);
       }
@@ -1550,7 +1550,6 @@
     }
 
     let isBackgroundScanning = false;
-    let isHydratingHandles = false;
     let scanBannerHideTimer = null;
 
     function updateScanBanner(text, counterText = '', state = 'RUNNING') {
@@ -1577,157 +1576,190 @@
       }
     }
 
-    // Tiến trình nền tự động quy đổi chuỗi relPath thành FileSystemFileHandle thật và lưu bền vững vào IndexedDB
-    function runWithTimeout(promise, ms = 2500) {
-      return Promise.race([
-        promise,
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout SAF')), ms))
-      ]);
+    // Chuẩn hóa tên tệp/thư mục về Unicode NFC viết thường để Android SAF không bao giờ lệch dấu
+    function normNFC(str) {
+      return String(str || '').normalize('NFC').trim().toLowerCase();
     }
 
-    async function hydrateHandlesInBackground(rootHandle, wsKey) {
-      if (isHydratingHandles || isBackgroundScanning) return;
-      isHydratingHandles = true;
+    // Tìm thư mục con bằng vòng lặp dir.values() chuẩn NFC (vượt qua rào cản getDirectoryHandle của Android SAF)
+    async function findSubdirByNFC(parentDir, targetName) {
+      const targetNorm = normNFC(targetName);
+      for await (const entry of parentDir.values()) {
+        if (entry.kind === 'directory' && normNFC(entry.name) === targetNorm) {
+          return entry;
+        }
+      }
+      return null;
+    }
 
-      try {
-        const cached = await dbGet('cache', wsKey);
-        if (!cached) return;
+    // LỚP 2: Cập nhật tăng dần từ manifest_index.json — Chỉ duyệt đúng các thư mục có file mới hoặc đổi kênh
+    async function syncIncrementalFromManifest(rootHandle, idxData, oldState) {
+      let { videoFiles, thumbMap, previewMap: prevMap, avatarHandles, actorPhotoHandles, tagPhotoHandles } = oldState;
 
-        let videoFiles = cached.videoFiles || [];
-        let thumbMap = cached.thumbMap || {};
-        let previewMapLocal = cached.previewMap || {};
-        let avatarHandles = cached.avatarHandles || {};
-        let actorPhotoHandles = cached.actorPhotoHandles || {};
-        let tagPhotoHandles = cached.tagPhotoHandles || {};
+      // 1. Đối chiếu danh sách video trên RAM (1ms)
+      const oldVidMap = new Map(videoFiles.map(v => [normNFC(v.fileName), v]));
+      const foldersToScan = new Map(); // dirRelPath -> Set(normFileName)
+      const nextVideoFiles = [];
 
-        const isImg = (n) => IMG_EXTS.some(ext => n.endsWith(ext));
+      for (const item of (idxData.videos || [])) {
+        const key = normNFC(item.fileName);
+        const existing = oldVidMap.get(key);
+        const hasRealHandle = existing && existing.handle && typeof existing.handle !== 'string';
+        const samePath = existing && normNFC(existing.relPath) === normNFC(item.relPath);
 
-        // 1. Quét nhanh 1 vòng 5 thư mục tài nguyên (lấy Handle thật chỉ trong 2-3 giây, không gọi lẻ từng file)
-        const hasStringAssets = [thumbMap, previewMapLocal, avatarHandles, tagPhotoHandles].some(
-          m => Object.values(m).some(v => typeof v === 'string')
-        ) || Object.values(actorPhotoHandles).some(
-          o => o && (typeof o.main === 'string' || (Array.isArray(o.subs) && o.subs.some(s => typeof s === 'string')))
-        );
+        if (hasRealHandle && samePath) {
+          nextVideoFiles.push({
+            fileName: item.fileName,
+            baseName: item.baseName,
+            folderChannel: item.channel || existing.folderChannel || 'Kho Phim',
+            isShortFolder: !!item.isShortFolder,
+            relPath: item.relPath,
+            handle: existing.handle
+          });
+        } else {
+          // Video mới thêm hoặc vừa chuyển sang thư mục kênh mới -> Đưa thư mục đích vào danh sách cần lấy Handle
+          const parts = (item.relPath || '').split('/').filter(Boolean);
+          parts.pop();
+          const dirRel = parts.join('/');
+          if (!foldersToScan.has(dirRel)) foldersToScan.set(dirRel, new Set());
+          foldersToScan.get(dirRel).add(key);
 
-        if (hasStringAssets) {
-          const fastScanSubdir = async (subName, filterFn) => {
-            const map = {};
-            try {
-              const d = await runWithTimeout(rootHandle.getDirectoryHandle(subName), 2500);
-              for await (const entry of d.values()) {
-                if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
-                  const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-                  map[base] = entry;
+          nextVideoFiles.push({
+            fileName: item.fileName,
+            baseName: item.baseName,
+            folderChannel: item.channel || 'Kho Phim',
+            isShortFolder: !!item.isShortFolder,
+            relPath: item.relPath,
+            handle: null
+          });
+        }
+      }
+
+      // Chỉ mở và duyệt đúng những thư mục kênh có video mới / video chuyển đến
+      if (foldersToScan.size > 0) {
+        let scannedFolderIdx = 0;
+        const nextVidLookup = new Map(nextVideoFiles.map(v => [normNFC(v.fileName), v]));
+
+        for (const [dirRel, neededNamesSet] of foldersToScan.entries()) {
+          scannedFolderIdx++;
+          updateScanBanner(`⚡ Đang lấy liên kết thư mục mới: ${dirRel || 'Gốc'}`, `${scannedFolderIdx}/${foldersToScan.size} thư mục`);
+          try {
+            let curDir = rootHandle;
+            const parts = dirRel ? dirRel.split('/').filter(Boolean) : [];
+            for (const p of parts) {
+              curDir = await findSubdirByNFC(curDir, p);
+              if (!curDir) break;
+            }
+            if (curDir) {
+              for await (const entry of curDir.values()) {
+                if (entry.kind === 'file') {
+                  const fKey = normNFC(entry.name);
+                  if (neededNamesSet.has(fKey) && nextVidLookup.has(fKey)) {
+                    nextVidLookup.get(fKey).handle = entry;
+                  }
                 }
               }
-            } catch (e) {}
-            return map;
-          };
+            }
+          } catch (e) {}
+        }
+      }
 
-          updateScanBanner('⚡ Đang đồng bộ nhanh thư mục ảnh & avatar...', 'Bước 1/2');
-          const [thRes, prRes, avRes, tgRes] = await Promise.all([
-            fastScanSubdir('Thumbnails', isImg),
-            fastScanSubdir('Previews', n => n.endsWith('.webp')),
-            fastScanSubdir('Avatars', isImg),
-            fastScanSubdir('Tags', isImg)
-          ]);
+      // Loại bỏ các video không tìm thấy Handle thật để tránh thẻ đen lỗi
+      videoFiles = nextVideoFiles.filter(v => v.handle && typeof v.handle !== 'string');
 
-          if (Object.keys(thRes).length) {
-            thumbMap = thRes;
-            allVideos.forEach(v => {
-              const h = thRes[v.baseName.toLowerCase()];
-              if (h) v.thumbHandle = h;
-            });
+      // 2. Đối chiếu 5 thư mục ảnh (Chỉ quét lại thư mục nào có tên ảnh mới chưa từng có Handle thật)
+      const isImg = (n) => IMG_EXTS.some(ext => n.endsWith(ext));
+
+      const syncSimpleAssetFolder = async (folderName, oldMap, jsonNamesList, filterFn) => {
+        const nextMap = {};
+        let hasNewItem = false;
+
+        for (const name of (jsonNamesList || [])) {
+          const base = normNFC(name.replace(/\.[^/.]+$/, ''));
+          const prev = oldMap[base];
+          if (prev && typeof prev !== 'string' && normNFC(prev.name) === normNFC(name)) {
+            nextMap[base] = prev;
+          } else {
+            hasNewItem = true;
           }
-          if (Object.keys(prRes).length) { previewMapLocal = prRes; previewMap = prRes; }
-          if (Object.keys(avRes).length) avatarHandles = avRes;
-          if (Object.keys(tgRes).length) { tagPhotoHandles = tgRes; tagPhotoHandles = tgRes; }
+        }
 
+        if (hasNewItem) {
+          updateScanBanner(`⚡ Đang cập nhật thư mục ${folderName}/...`, '');
           try {
-            const actDir = await runWithTimeout(rootHandle.getDirectoryHandle('Actors'), 2500);
-            const nextActors = {};
+            const subDir = await findSubdirByNFC(rootHandle, folderName);
+            if (subDir) {
+              for await (const entry of subDir.values()) {
+                if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
+                  const base = normNFC(entry.name.replace(/\.[^/.]+$/, ''));
+                  nextMap[base] = entry;
+                }
+              }
+            }
+          } catch (e) {}
+        }
+        return nextMap;
+      };
+
+      thumbMap = await syncSimpleAssetFolder('Thumbnails', thumbMap, idxData.thumbs, isImg);
+      prevMap = await syncSimpleAssetFolder('Previews', prevMap, idxData.previews, n => n.endsWith('.webp'));
+      avatarHandles = await syncSimpleAssetFolder('Avatars', avatarHandles, idxData.avatars, isImg);
+      tagPhotoHandles = await syncSimpleAssetFolder('Tags', tagPhotoHandles, idxData.tags, isImg);
+
+      // Đối chiếu thư mục Actors/
+      let hasNewActorImg = false;
+      const nextActors = {};
+      for (const name of (idxData.actors || [])) {
+        const base = name.replace(/\.[^/.]+$/, '').trim();
+        const subM = base.match(/^(.+)_([1-4])$/);
+        if (subM) {
+          const k = normNFC(subM[1]);
+          const idx = parseInt(subM[2], 10) - 1;
+          const prev = actorPhotoHandles[k]?.subs?.[idx];
+          if (prev && typeof prev !== 'string' && normNFC(prev.name) === normNFC(name)) {
+            if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
+            nextActors[k].subs[idx] = prev;
+          } else {
+            hasNewActorImg = true;
+          }
+        } else {
+          const k = normNFC(base);
+          const prev = actorPhotoHandles[k]?.main;
+          if (prev && typeof prev !== 'string' && normNFC(prev.name) === normNFC(name)) {
+            if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
+            nextActors[k].main = prev;
+          } else {
+            hasNewActorImg = true;
+          }
+        }
+      }
+
+      if (hasNewActorImg) {
+        updateScanBanner('⚡ Đang cập nhật thư mục Actors/...', '');
+        try {
+          const actDir = await findSubdirByNFC(rootHandle, 'Actors');
+          if (actDir) {
             for await (const entry of actDir.values()) {
               if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
                 const base = entry.name.replace(/\.[^/.]+$/, '').trim();
                 const subM = base.match(/^(.+)_([1-4])$/);
                 if (subM) {
-                  const k = subM[1].trim().toLowerCase();
+                  const k = normNFC(subM[1]);
                   if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
                   nextActors[k].subs[parseInt(subM[2], 10) - 1] = entry;
                 } else {
-                  const k = base.toLowerCase();
+                  const k = normNFC(base);
                   if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
                   nextActors[k].main = entry;
                 }
               }
             }
-            if (Object.keys(nextActors).length) {
-              actorPhotoHandles = nextActors;
-              actorPhotoHandles = nextActors;
-            }
-          } catch (e) {}
-        }
-
-        // 2. Chỉ quy đổi các tệp video đang ở dạng chuỗi relPath (có giới hạn 2.5s chống treo SAF)
-        const pendingVideos = videoFiles.filter(vf => typeof vf.handle === 'string');
-        const total = pendingVideos.length;
-
-        const saveHydrationProgress = async () => {
-          const latest = (await dbGet('cache', wsKey)) || cached;
-          await dbPut('cache', {
-            ...latest,
-            videoFiles,
-            thumbMap,
-            previewMap: previewMapLocal,
-            avatarHandles,
-            actorPhotoHandles,
-            tagPhotoHandles
-          }, wsKey);
-        };
-
-        if (total === 0) {
-          if (hasStringAssets) {
-            await saveHydrationProgress();
-            updateScanBanner('✅ Đã tối ưu xong kết nối trực tiếp!', '', 'DONE');
           }
-          return;
-        }
-
-        let doneCount = 0;
-        let lastSaveCheckpoint = 0;
-
-        for (let i = 0; i < total; i += 2) {
-          if (`data_${activeWsId}` !== wsKey) break;
-
-          while (isWatchingNow || activePreviewThumb) {
-            updateScanBanner('⏸ Tạm dừng đồng bộ để ưu tiên phát video...', `${doneCount}/${total}`);
-            await new Promise(r => setTimeout(r, 700));
-          }
-
-          const batch = pendingVideos.slice(i, i + 2);
-          await Promise.all(batch.map(async (vf) => {
-            try {
-              const fh = await runWithTimeout(resolveHandleByRelPath(rootHandle, vf.handle), 2500);
-              vf.handle = fh;
-              const liveVid = allVideos.find(v => v.fileName.toLowerCase() === vf.fileName.toLowerCase());
-              if (liveVid) liveVid.fileHandle = fh;
-            } catch (e) {}
-          }));
-
-          doneCount = Math.min(total, i + batch.length);
-          updateScanBanner('🔗 Đang tối ưu kết nối video cho Android...', `${doneCount} / ${total} video`);
-
-          if (doneCount - lastSaveCheckpoint >= 40) {
-            lastSaveCheckpoint = doneCount;
-            await saveHydrationProgress();
-          }
-        }
-
-        await saveHydrationProgress();
-        updateScanBanner('✅ Đã tối ưu xong toàn bộ kết nối trực tiếp!', `${doneCount} video`, 'DONE');
-      } finally {
-        isHydratingHandles = false;
+        } catch (e) {}
       }
+      actorPhotoHandles = nextActors;
+
+      return { videoFiles, thumbMap, previewMap: prevMap, avatarHandles, actorPhotoHandles, tagPhotoHandles };
     }
 
     async function loadWorkspace(rootHandle, scanMode = 'CACHE') {
@@ -1756,7 +1788,7 @@
         } catch (e) { return null; }
       };
 
-      // 1. TỰ ĐỘNG ĐỌC MỚI 3 TỆP CSV KHI MỞ APP ('CACHE') & ĐỒNG BỘ JSON KHI 'FAST_SYNC'
+      // 1. MỞ APP ('CACHE': đọc 3 CSV) & CẬP NHẬT NHANH ('FAST_SYNC': đối chiếu tăng dần với manifest_index.json)
       if (scanMode === 'CACHE' || scanMode === 'FAST_SYNC') {
         if (scanMode === 'FAST_SYNC') {
           badge.textContent = '⚡ Đang đồng bộ...';
@@ -1783,69 +1815,28 @@
         }
 
         if (scanMode === 'FAST_SYNC') {
-          if (manifestText) {
-            try {
-              updateScanBanner('⚡ Đang đối chiếu đường dẫn thay đổi...', 'Bước 2/2');
-              const idxData = JSON.parse(manifestText);
-              const oldMap = new Map(videoFiles.map(v => [v.fileName.toLowerCase(), v]));
-
-              // Chỉ quy đổi lại những video mới hoặc vừa bị đổi folder; giữ nguyên FileSystemFileHandle cũ nếu đường dẫn không đổi
-              videoFiles = (idxData.videos || []).map(item => {
-                const low = item.fileName.toLowerCase();
-                const existing = oldMap.get(low);
-                const keepOldHandle = existing && existing.relPath === item.relPath && existing.handle && typeof existing.handle !== 'string';
-                return {
-                  fileName: item.fileName,
-                  baseName: item.baseName,
-                  folderChannel: item.channel || 'Kho Phim',
-                  isShortFolder: !!item.isShortFolder,
-                  relPath: item.relPath,
-                  handle: keepOldHandle ? existing.handle : item.relPath
-                };
-              });
-
-              const mergeAssetMap = (oldObj, namesList, folderPrefix) => {
-                const nextObj = {};
-                (namesList || []).forEach(name => {
-                  const base = name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
-                  const relP = `${folderPrefix}/${name}`;
-                  const prev = oldObj[base];
-                  nextObj[base] = (prev && typeof prev !== 'string' && prev.name === name) ? prev : relP;
-                });
-                return nextObj;
-              };
-
-              thumbMap = mergeAssetMap(thumbMap, idxData.thumbs, 'Thumbnails');
-              previewMap = mergeAssetMap(previewMap, idxData.previews, 'Previews');
-              avatarHandles = mergeAssetMap(avatarHandles, idxData.avatars, 'Avatars');
-              tagPhotoHandles = mergeAssetMap(tagPhotoHandles, idxData.tags, 'Tags');
-
-              const nextActors = {};
-              (idxData.actors || []).forEach(name => {
-                const base = name.replace(/\.[^/.]+$/, '').trim();
-                const subM = base.match(/^(.+)_([1-4])$/);
-                const relP = `Actors/${name}`;
-                if (subM) {
-                  const k = subM[1].trim().toLowerCase();
-                  if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
-                  const idx = parseInt(subM[2], 10) - 1;
-                  const prevSub = actorPhotoHandles[k]?.subs?.[idx];
-                  nextActors[k].subs[idx] = (prevSub && typeof prevSub !== 'string' && prevSub.name === name) ? prevSub : relP;
-                } else {
-                  const k = base.toLowerCase();
-                  if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
-                  const prevMain = actorPhotoHandles[k]?.main;
-                  nextActors[k].main = (prevMain && typeof prevMain !== 'string' && prevMain.name === name) ? prevMain : relP;
-                }
-              });
-              actorPhotoHandles = nextActors;
-            } catch (e) {
-              updateScanBanner('', '', 'HIDDEN');
-              alert('⚠️ Tệp manifest_index.json bị lỗi định dạng: ' + e.message);
-            }
-          } else {
+          // Nếu kho chưa từng quét Lớp 1 (chưa có FileSystemFileHandle thật nào trong IndexedDB) -> Chạy Lớp 1 Full Scan
+          const hasAnyRealHandle = videoFiles.some(v => v.handle && typeof v.handle !== 'string');
+          if (!manifestText || !hasAnyRealHandle) {
+            badge.textContent = badge.dataset.oldVer;
             runFullScanInBackground(rootHandle, wsKey);
             return;
+          }
+
+          try {
+            const idxData = JSON.parse(manifestText);
+            const synced = await syncIncrementalFromManifest(rootHandle, idxData, {
+              videoFiles, thumbMap, previewMap, avatarHandles, actorPhotoHandles, tagPhotoHandles
+            });
+            videoFiles = synced.videoFiles;
+            thumbMap = synced.thumbMap;
+            previewMap = synced.previewMap;
+            avatarHandles = synced.avatarHandles;
+            actorPhotoHandles = synced.actorPhotoHandles;
+            tagPhotoHandles = synced.tagPhotoHandles;
+          } catch (e) {
+            updateScanBanner('', '', 'HIDDEN');
+            alert('⚠️ Tệp manifest_index.json bị lỗi định dạng: ' + e.message);
           }
           badge.textContent = badge.dataset.oldVer;
         }
@@ -1856,6 +1847,10 @@
             actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
           }, wsKey);
         }
+
+        if (scanMode === 'FAST_SYNC') {
+          updateScanBanner('✅ Cập nhật tăng dần hoàn tất!', `${videoFiles.length} video sẵn sàng`, 'DONE');
+        }
       }
 
       // 2. QUÉT RIÊNG THƯ MỤC TẠM _Moi_tu_android
@@ -1864,7 +1859,8 @@
         updateScanBanner('📥 Đang quét thư mục _Moi_tu_android...', '0 video');
         const freshInbox = [];
         try {
-          const inboxDir = await rootHandle.getDirectoryHandle('_Moi_tu_android');
+          const inboxDir = await findSubdirByNFC(rootHandle, '_Moi_tu_android');
+          if (!inboxDir) throw new Error('Not found');
           for await (const entry of inboxDir.values()) {
             if (entry.kind === 'file' && VIDEO_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
               freshInbox.push({
@@ -1893,14 +1889,17 @@
         badge.textContent = badge.dataset.oldVer;
       }
 
-      // 3. FULL SCAN CHẠY NGẦM + XUẤT NGƯỢC manifest_index.json
+      // 3. LỚP 1: FULL SCAN KHỞI TẠO GỐC (Lấy 100% FileSystemFileHandle thật)
       if (scanMode === 'FULL_BG' || (videoFiles.length === 0 && androidInboxFiles.length === 0)) {
         runFullScanInBackground(rootHandle, wsKey);
         if (videoFiles.length === 0 && androidInboxFiles.length === 0) return;
       }
 
+      // Lọc bỏ các tham chiếu dạng chuỗi cũ nếu còn sót lại để tránh kẹt Android SAF
+      videoFiles = videoFiles.filter(v => v.handle && typeof v.handle !== 'string');
+
       await Promise.all(Object.entries(avatarHandles).map(async ([k, handle]) => {
-        if (channelAvatars[k]) return;
+        if (channelAvatars[k] || typeof handle === 'string') return;
         try { channelAvatars[k] = URL.createObjectURL(await readFileSmart(handle, rootHandle)); } catch (e) {}
       }));
       const allSavedList = await dbGetAll('videos');
@@ -1909,17 +1908,18 @@
 
       const merged = [];
       const combinedFiles = [...videoFiles];
-      const existingNamesSet = new Set(videoFiles.map(v => v.fileName.toLowerCase()));
+      const existingNamesSet = new Set(videoFiles.map(v => normNFC(v.fileName)));
       androidInboxFiles.forEach(item => {
-        if (!existingNamesSet.has(item.fileName.toLowerCase())) combinedFiles.push(item);
+        if (!existingNamesSet.has(normNFC(item.fileName))) combinedFiles.push(item);
       });
 
       for (const vf of combinedFiles) {
         const row = csvMap[vf.fileName.toLowerCase()] || {};
         const saved = savedMap[vf.fileName] || {};
 
+        const rawThumb = thumbMap[normNFC(vf.baseName)];
+        const thumbHandle = (rawThumb && typeof rawThumb !== 'string') ? rawThumb : null;
         const thumbUrl = saved.autoThumb || null;
-        const thumbHandle = thumbMap[vf.baseName.toLowerCase()] || null;
 
         const rawActors = splitMultiTags(row.dien_vien);
         const normalizedActors = [...new Set(rawActors.map(resolveActorName))];
@@ -1975,9 +1975,6 @@
 
       if (scanMode === 'ANDROID_INBOX') {
         fillMissingMetadata();
-      } else if (scanMode === 'CACHE' || scanMode === 'FAST_SYNC') {
-        // Tự động quy đổi nốt các chuỗi relPath còn lại sang FileSystemFileHandle thật dưới nền
-        hydrateHandlesInBackground(rootHandle, wsKey);
       }
     }
 
@@ -1986,15 +1983,15 @@
       isBackgroundScanning = true;
       const badge = document.getElementById('appVersionBadge');
       if (!badge.dataset.oldVer) badge.dataset.oldVer = badge.textContent;
-      badge.textContent = '⏳ Quét ngầm...';
-      updateScanBanner('⏳ Đang đọc dữ liệu CSV & thư mục tài nguyên...', 'Bước 1/3');
+      badge.textContent = '⏳ Quét toàn bộ...';
+      updateScanBanner('⏳ [Lớp 1] Đang quét toàn bộ kho để lấy liên kết gốc...', 'Bước 1/3');
 
       const waitIfWatching = async () => {
         while (isWatchingNow) {
           badge.textContent = '⏸ Tạm dừng quét';
           updateScanBanner('⏸ Đang tạm dừng quét để ưu tiên phát video...', '');
           await new Promise(r => setTimeout(r, 800));
-          badge.textContent = '⏳ Quét ngầm...';
+          badge.textContent = '⏳ Quét toàn bộ...';
         }
       };
 
@@ -2015,13 +2012,14 @@
         const listFilesInSubdir = async (subName, filterFn) => {
           const names = [], map = {};
           try {
-            updateScanBanner(`⏳ Đang lập danh sách ${subName}/...`, 'Bước 1/3');
-            const d = await rootHandle.getDirectoryHandle(subName);
+            const d = await findSubdirByNFC(rootHandle, subName);
+            if (!d) return { names, map };
+            updateScanBanner(`⏳ Đang quét thư mục ${subName}/...`, 'Bước 1/3');
             for await (const entry of d.values()) {
               await waitIfWatching();
               if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
                 names.push(entry.name);
-                const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                const base = normNFC(entry.name.replace(/\.[^/.]+$/, ''));
                 map[base] = entry;
                 if (names.length % 100 === 0) {
                   updateScanBanner(`⏳ Đang quét ${subName}/...`, `${names.length} tệp`);
@@ -2040,22 +2038,24 @@
 
         const actorNames = [], newActorPhotoHandles = {};
         try {
-          updateScanBanner('⏳ Đang lập danh sách Actors/...', 'Bước 1/3');
-          const actDir = await rootHandle.getDirectoryHandle('Actors');
-          for await (const entry of actDir.values()) {
-            await waitIfWatching();
-            if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
-              actorNames.push(entry.name);
-              const base = entry.name.replace(/\.[^/.]+$/, '').trim();
-              const subM = base.match(/^(.+)_([1-4])$/);
-              if (subM) {
-                const k = subM[1].trim().toLowerCase();
-                if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
-                newActorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = entry;
-              } else {
-                const k = base.toLowerCase();
-                if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
-                newActorPhotoHandles[k].main = entry;
+          const actDir = await findSubdirByNFC(rootHandle, 'Actors');
+          if (actDir) {
+            updateScanBanner('⏳ Đang quét thư mục Actors/...', 'Bước 1/3');
+            for await (const entry of actDir.values()) {
+              await waitIfWatching();
+              if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
+                actorNames.push(entry.name);
+                const base = entry.name.replace(/\.[^/.]+$/, '').trim();
+                const subM = base.match(/^(.+)_([1-4])$/);
+                if (subM) {
+                  const k = normNFC(subM[1]);
+                  if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
+                  newActorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = entry;
+                } else {
+                  const k = normNFC(base);
+                  if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
+                  newActorPhotoHandles[k].main = entry;
+                }
               }
             }
           }
@@ -2098,7 +2098,7 @@
         }
         await walkVideos(rootHandle);
 
-        updateScanBanner('💾 Đang lưu bộ nhớ đệm & xuất bản đồ...', `${freshVideoFiles.length} video`);
+        updateScanBanner('💾 Đang lưu bộ nhớ đệm trực tiếp...', `${freshVideoFiles.length} video`);
         const cached = (await dbGet('cache', wsKey)) || {};
         await dbPut('cache', {
           videoFiles: freshVideoFiles,
@@ -2127,7 +2127,7 @@
         await loadWorkspace(rootHandle, 'CACHE');
         badge.textContent = exported ? '✅ Đã xuất JSON' : '✅ Quét xong';
         updateScanBanner(
-          exported ? '✅ Quét toàn bộ & xuất manifest_index.json xong!' : '✅ Quét toàn bộ kho xong!',
+          exported ? '✅ [Lớp 1] Quét gốc & xuất manifest_index.json xong!' : '✅ [Lớp 1] Quét gốc hoàn tất!',
           `${freshVideoFiles.length} video • ${thRes.names.length} thumb`,
           'DONE'
         );
