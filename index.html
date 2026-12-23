@@ -669,7 +669,24 @@
       cursor: pointer;
     }
     #offlineDriveBanner:hover { background: rgba(255, 179, 0, 0.25); }
-
+#scanProgressBanner {
+      display: none;
+      background: rgba(33, 150, 243, 0.16);
+      border-bottom: 1px solid rgba(33, 150, 243, 0.45);
+      color: #90caf9;
+      padding: 8px 14px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    #scanProgressBanner.open { display: flex; }
+    #scanProgressBanner.done {
+      background: rgba(0, 200, 83, 0.16);
+      border-bottom-color: rgba(0, 200, 83, 0.45);
+      color: #69f0ae;
+    }
     /* === BUBBLE TAB HÌNH TRỤ DỌC CUỘN TRANG (CHỈ HIỆN KHI DÙNG CHUỘT / EXTENDED) === */
     #scrollBubblePill {
       position: fixed;
@@ -819,6 +836,10 @@
   </header>
   <!-- === THANH CẢNH BÁO NGOẠI TUYẾN === -->
   <div id="offlineDriveBanner"></div>
+  <div id="scanProgressBanner">
+    <span id="scanProgressText">⏳ Đang chuẩn bị quét...</span>
+    <span id="scanProgressCounter" style="font-variant-numeric: tabular-nums; opacity: 0.85;"></span>
+  </div>
   <div class="channel-bar" id="channelBar" style="display:none;"></div>
   <!-- === THANH HIỂN THỊ BỘ LỌC NÂNG CAO ĐANG BẬT === -->
   <div class="active-adv-banner" id="activeAdvBanner">
@@ -1529,6 +1550,31 @@
     }
 
     let isBackgroundScanning = false;
+    let scanBannerHideTimer = null;
+
+    function updateScanBanner(text, counterText = '', state = 'RUNNING') {
+      const banner = document.getElementById('scanProgressBanner');
+      const txtEl = document.getElementById('scanProgressText');
+      const cntEl = document.getElementById('scanProgressCounter');
+      if (!banner) return;
+
+      clearTimeout(scanBannerHideTimer);
+      if (state === 'HIDDEN') {
+        banner.classList.remove('open', 'done');
+        return;
+      }
+
+      txtEl.textContent = text;
+      cntEl.textContent = counterText;
+      banner.classList.add('open');
+      banner.classList.toggle('done', state === 'DONE');
+
+      if (state === 'DONE') {
+        scanBannerHideTimer = setTimeout(() => {
+          banner.classList.remove('open', 'done');
+        }, 2800);
+      }
+    }
 
     async function loadWorkspace(rootHandle, scanMode = 'CACHE') {
       const wsKey = `data_${activeWsId}`;
@@ -1555,9 +1601,14 @@
           return await (await fh.getFile()).text();
         } catch (e) { return null; }
       };
+
       // 1. TỰ ĐỘNG ĐỌC MỚI 3 TỆP CSV KHI MỞ APP ('CACHE') & ĐỒNG BỘ JSON KHI 'FAST_SYNC'
       if (scanMode === 'CACHE' || scanMode === 'FAST_SYNC') {
-        if (scanMode === 'FAST_SYNC') badge.textContent = '⚡ Đang đồng bộ...';
+        if (scanMode === 'FAST_SYNC') {
+          badge.textContent = '⚡ Đang đồng bộ...';
+          updateScanBanner('⚡ Đang đọc manifest_index.json và các tệp CSV...', 'Bước 1/2');
+        }
+
         const [manifestText, actText, csvText, tagCsvText] = await Promise.all([
           scanMode === 'FAST_SYNC' ? readTextSafe('manifest_index.json') : Promise.resolve(null),
           readTextSafe('actors.csv'),
@@ -1580,6 +1631,7 @@
         if (scanMode === 'FAST_SYNC') {
           if (manifestText) {
             try {
+              updateScanBanner('⚡ Đang phân tích bản đồ mục lục...', 'Bước 2/2');
               const idxData = JSON.parse(manifestText);
               const oldMap = new Map(videoFiles.map(v => [v.fileName.toLowerCase(), v]));
               videoFiles = (idxData.videos || []).map(item => {
@@ -1637,6 +1689,7 @@
                 tagPhotoHandles[base] = `Tags/${name}`;
               });
             } catch (e) {
+              updateScanBanner('', '', 'HIDDEN');
               alert('⚠️ Tệp manifest_index.json bị lỗi định dạng: ' + e.message);
             }
           } else {
@@ -1652,10 +1705,16 @@
             actorProfiles, actorAliasMap, actorPhotoHandles, tagPhotoHandles, tagProfiles
           }, wsKey);
         }
+
+        if (scanMode === 'FAST_SYNC') {
+          updateScanBanner(`✅ Cập nhật nhanh hoàn tất!`, `${videoFiles.length} video`, 'DONE');
+        }
       }
+
       // 2. QUÉT RIÊNG THƯ MỤC TẠM _Moi_tu_android
       if (scanMode === 'ANDROID_INBOX') {
         badge.textContent = '📥 Đang quét mới...';
+        updateScanBanner('📥 Đang quét thư mục _Moi_tu_android...', '0 video');
         const freshInbox = [];
         try {
           const inboxDir = await rootHandle.getDirectoryHandle('_Moi_tu_android');
@@ -1669,9 +1728,14 @@
                 isAndroidInbox: true,
                 handle: entry
               });
+              if (freshInbox.length % 5 === 0) {
+                updateScanBanner('📥 Đang quét _Moi_tu_android...', `${freshInbox.length} video`);
+              }
             }
           }
+          updateScanBanner('✅ Đã quét xong _Moi_tu_android!', `${freshInbox.length} video mới`, 'DONE');
         } catch (e) {
+          updateScanBanner('', '', 'HIDDEN');
           alert('ℹ️ Chưa có thư mục "_Moi_tu_android" ở gốc kho này.');
         }
         androidInboxFiles = freshInbox;
@@ -1714,7 +1778,6 @@
         const normalizedActors = [...new Set(rawActors.map(resolveActorName))];
         const genreList = splitMultiTags(row.the_loai);
         const allAliases = normalizedActors.flatMap(a => actorProfiles[a] ? actorProfiles[a].aliases : []);
-        // === SỬA CÁCH TẠO INDEX TÌM KIẾM TÁCH BẠCH CÓ DẤU & KHÔNG DẤU ===
         const rawSearchBlob = [
           row.ten_hien_thi || vf.baseName,
           row.kenh || vf.folderChannel,
@@ -1774,10 +1837,12 @@
       const badge = document.getElementById('appVersionBadge');
       if (!badge.dataset.oldVer) badge.dataset.oldVer = badge.textContent;
       badge.textContent = '⏳ Quét ngầm...';
+      updateScanBanner('⏳ Đang đọc dữ liệu CSV & thư mục tài nguyên...', 'Bước 1/3');
 
       const waitIfWatching = async () => {
         while (isWatchingNow) {
           badge.textContent = '⏸ Tạm dừng quét';
+          updateScanBanner('⏸ Đang tạm dừng quét để ưu tiên phát video...', '');
           await new Promise(r => setTimeout(r, 800));
           badge.textContent = '⏳ Quét ngầm...';
         }
@@ -1800,6 +1865,7 @@
         const listFilesInSubdir = async (subName, filterFn) => {
           const names = [], map = {};
           try {
+            updateScanBanner(`⏳ Đang lập danh sách ${subName}/...`, 'Bước 1/3');
             const d = await rootHandle.getDirectoryHandle(subName);
             for await (const entry of d.values()) {
               await waitIfWatching();
@@ -1807,6 +1873,9 @@
                 names.push(entry.name);
                 const base = entry.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
                 map[base] = entry;
+                if (names.length % 100 === 0) {
+                  updateScanBanner(`⏳ Đang quét ${subName}/...`, `${names.length} tệp`);
+                }
               }
             }
           } catch (e) {}
@@ -1821,6 +1890,7 @@
 
         const actorNames = [], newActorPhotoHandles = {};
         try {
+          updateScanBanner('⏳ Đang lập danh sách Actors/...', 'Bước 1/3');
           const actDir = await rootHandle.getDirectoryHandle('Actors');
           for await (const entry of actDir.values()) {
             await waitIfWatching();
@@ -1863,17 +1933,22 @@
                   fileName: entry.name, baseName, channel: chName,
                   isShortFolder: isShortFlag, relPath
                 });
+                if (freshVideoFiles.length % 15 === 0) {
+                  updateScanBanner(`⏳ Đang quét kênh: ${chName}`, `Đã thấy ${freshVideoFiles.length} video`);
+                }
               }
             } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
               const dirLow = entry.name.toLowerCase();
               const nextChannel = (dirLow === 'videos' || dirLow === 'shorts') ? parentFolder : entry.name;
               const nextPrefix = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+              updateScanBanner(`⏳ Đang mở thư mục: ${nextChannel}`, `Đã thấy ${freshVideoFiles.length} video`);
               await walkVideos(entry, nextChannel, nextPrefix, isShort || dirLow === 'shorts');
             }
           }
         }
         await walkVideos(rootHandle);
 
+        updateScanBanner('💾 Đang lưu bộ nhớ đệm & xuất bản đồ...', `${freshVideoFiles.length} video`);
         const cached = (await dbGet('cache', wsKey)) || {};
         await dbPut('cache', {
           videoFiles: freshVideoFiles,
@@ -1901,12 +1976,17 @@
 
         await loadWorkspace(rootHandle, 'CACHE');
         badge.textContent = exported ? '✅ Đã xuất JSON' : '✅ Quét xong';
+        updateScanBanner(
+          exported ? '✅ Quét toàn bộ & xuất manifest_index.json xong!' : '✅ Quét toàn bộ kho xong!',
+          `${freshVideoFiles.length} video • ${thRes.names.length} thumb`,
+          'DONE'
+        );
         setTimeout(() => { badge.textContent = badge.dataset.oldVer; }, 2200);
       } finally {
         isBackgroundScanning = false;
       }
     }
- 
+
     // --- CSV Parsers & Actor Alias Resolver ---
         function parseFilmsCSV(text) {
       const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
