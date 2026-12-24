@@ -3840,7 +3840,7 @@
       if (gestureMode === 'NONE' && Math.abs(dx) > 15 && Math.abs(dx) > Math.abs(dy)) {
         clearTimeout(holdTimer);
         gestureMode = 'SEEK';
-        isScrubbing = true;
+        beginSilentScrub();
       }
 
       if (gestureMode === 'SEEK') {
@@ -3848,7 +3848,7 @@
         swipeTargetTime = Math.max(0, Math.min(mainVideo.duration || 0, touchStartTime + offsetSec));
         seekSlider.value = swipeTargetTime;
         showHud(`${offsetSec >= 0 ? '+' : ''}${Math.round(offsetSec)}s\n${formatTime(swipeTargetTime)}`);
-        if (Date.now() - lastSwipeSeek > 110) {
+        if (Date.now() - lastSwipeSeek > 45) {
           lastSwipeSeek = Date.now();
           mainVideo.currentTime = swipeTargetTime;
         }
@@ -3874,7 +3874,7 @@
 
       if (gestureMode === 'SEEK') {
         mainVideo.currentTime = swipeTargetTime;
-        isScrubbing = false;
+        endSilentScrub();
         gestureMode = 'NONE';
         return;
       }
