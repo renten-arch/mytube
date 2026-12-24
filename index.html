@@ -669,38 +669,49 @@
       cursor: pointer;
     }
     #offlineDriveBanner:hover { background: rgba(255, 179, 0, 0.25); }
-#scanProgressBanner {
+
+    /* === THANH TIẾN ĐỘ % TRỰC QUAN + NÚT DỪNG CUỐN CHIẾU === */
+    #scanProgressBanner {
+      position: relative;
       display: none;
-      background: rgba(33, 150, 243, 0.16);
-      border-bottom: 1px solid rgba(33, 150, 243, 0.45);
-      color: #90caf9;
+      background: #1c1c1c;
+      border-bottom: 1px solid #333;
+      color: #e0e0e0;
       padding: 8px 14px;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       font-weight: 600;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      overflow: hidden;
     }
     #scanProgressBanner.open { display: flex; }
-    #scanProgressBanner.done {
-      background: rgba(0, 200, 83, 0.16);
-      border-bottom-color: rgba(0, 200, 83, 0.45);
-      color: #69f0ae;
+    #scanProgressFill {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 0%;
+      background: rgba(255, 255, 255, 0.12);
+      transition: width 0.2s ease;
+      pointer-events: none;
     }
-    /* === BUBBLE TAB HÌNH TRỤ DỌC CUỘN TRANG (CHỈ HIỆN KHI DÙNG CHUỘT / EXTENDED) === */
+    #scanProgressBanner.done #scanProgressFill {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    /* === BUBBLE TAB MẢNH + 2 NÚT ÔM KHÍT ĐỒNG TÂM 2 ĐẦU THANH TRỤ === */
     #scrollBubblePill {
       position: fixed;
       top: 50%;
       right: 6px;
       transform: translateY(-50%);
       z-index: 85;
-      width: 24px;
-      height: 64px;
-      border-radius: 12px;
-      background: rgba(34, 34, 34, 0.82);
+      width: 18px;
+      height: 54px;
+      border-radius: 9px;
+      background: rgba(32, 32, 32, 0.85);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.22);
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
       color: #fff;
       display: none;
       flex-direction: column;
@@ -708,48 +719,49 @@
       justify-content: center;
       user-select: none;
       cursor: grab;
-      transition: width 0.18s ease, height 0.18s ease, background 0.18s ease, border-radius 0.18s ease;
+      transition: width 0.16s ease, height 0.16s ease, background 0.16s ease, border-radius 0.16s ease;
     }
     #scrollBubblePill.visible { display: flex; }
     #scrollBubblePill:hover {
-      background: rgba(48, 48, 48, 0.94);
+      background: rgba(48, 48, 48, 0.95);
       border-color: rgba(255, 255, 255, 0.45);
     }
     #scrollBubblePill.dragging { cursor: grabbing; transition: none; }
     #scrollBubblePill.snap-left { right: auto; left: 6px; }
 
-    /* Trạng thái mở rộng: Thanh trụ gọn 36px x 180px xếp đều 3 phần */
+    /* Mở rộng: Rộng 26px x Cao 118px, padding 1px để 2 nút tròn 22px ôm khít đồng tâm 2 đầu bo tròn 13px */
     #scrollBubblePill.expanded {
-      width: 36px;
-      height: 180px;
-      border-radius: 18px;
-      justify-content: space-evenly;
-      padding: 6px 0;
-      background: rgba(26, 26, 26, 0.88);
+      width: 26px;
+      height: 118px;
+      border-radius: 13px;
+      justify-content: space-between;
+      padding: 1px 0;
+      background: rgba(24, 24, 24, 0.9);
     }
     .sb-nav-btn {
       display: none;
-      width: 28px;
-      height: 28px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.14);
-      color: #fff;
-      font-size: 0.72rem;
+      color: #f1f1f1;
+      font-size: 0.62rem;
       padding: 0;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
     }
-    .sb-nav-btn:hover { background: var(--accent); }
+    .sb-nav-btn:hover { background: rgba(255, 255, 255, 0.3); }
     #scrollBubblePill.expanded .sb-nav-btn { display: flex; }
     .sb-center-icon {
-      font-size: 0.85rem;
+      font-size: 0.78rem;
       font-weight: 700;
-      color: #ddd;
+      color: #ccc;
       pointer-events: none;
       line-height: 1;
-      padding: 4px 0;
     }
     body.modal-open #scrollBubblePill { display: none !important; }
+  
     #moveChannelModal {
       position: fixed; inset: 0; z-index: 210; background: rgba(0, 0, 0, 0.8);
       backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 16px;
@@ -826,10 +838,10 @@
               <option value="4">4 cột</option>
             </select>
           </div>
-          <button class="menu-item-btn" id="quickSyncBtn">⚡ Cập nhật nhanh (JSON & CSV)</button>
-          <button class="menu-item-btn" id="scanAndroidInboxBtn">📥 Quét _Moi_tu_android</button>
-          <button class="menu-item-btn" id="rescanBtn">🔄 Quét toàn bộ (Full + Xuất JSON)</button>
-          <button class="menu-item-btn" id="exportMoveQueueBtn" style="display:none; color:#69f0ae;">📤 Xuất lệnh chuyển kênh (0)</button>
+          <button class="menu-item-btn" id="quickSyncBtn">⚡ Cập nhật nhanh</button>
+          <button class="menu-item-btn" id="scanAndroidInboxBtn">📥 Quét thư mục tạm</button>
+          <button class="menu-item-btn" id="rescanBtn">🔄 Quét toàn bộ</button>
+          <button class="menu-item-btn" id="exportMoveQueueBtn" style="display:none;">📤 Xuất lệnh chuyển kênh (0)</button>
         </div>
       </div>
     </div>
@@ -837,8 +849,12 @@
   <!-- === THANH CẢNH BÁO NGOẠI TUYẾN === -->
   <div id="offlineDriveBanner"></div>
   <div id="scanProgressBanner">
-    <span id="scanProgressText">⏳ Đang chuẩn bị quét...</span>
-    <span id="scanProgressCounter" style="font-variant-numeric: tabular-nums; opacity: 0.85;"></span>
+    <div id="scanProgressFill"></div>
+    <span id="scanProgressText" style="position:relative; z-index:1;">Đang chuẩn bị...</span>
+    <div style="position:relative; z-index:1; display:flex; align-items:center; gap:8px;">
+      <span id="scanProgressCounter" style="font-variant-numeric: tabular-nums; color:#aaa;">0%</span>
+      <button id="stopScanBtn" style="display:none; padding:3px 9px; font-size:0.74rem; background:rgba(255,255,255,0.16);">⏹ Dừng & Lưu</button>
+    </div>
   </div>
   <div class="channel-bar" id="channelBar" style="display:none;"></div>
   <!-- === THANH HIỂN THỊ BỘ LỌC NÂNG CAO ĐANG BẬT === -->
@@ -903,7 +919,7 @@
   <div id="watchPage">
     <div class="watch-main-col">
       <div class="video-stage" id="videoStage">
-        <video id="mainVideo" playsinline preload="auto" draggable="false"></video>
+        <video id="mainVideo" playsinline preload="metadata" draggable="false"></video>
         <div class="seek-hud" id="seekHud"></div>
         <div class="floating-pill" id="lock2xBadge">⏩ 2.0x</div>
         <button id="unlockTouchBtn">🔓 Mở khóa cảm ứng</button>
@@ -1550,38 +1566,76 @@
     }
 
     let isBackgroundScanning = false;
+    let abortScanRequested = false;
     let scanBannerHideTimer = null;
+    let wakeLockSentinel = null;
 
-    function updateScanBanner(text, counterText = '', state = 'RUNNING') {
+    async function toggleScreenWakeLock(enable) {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        if (enable && !wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+        } else if (!enable && wakeLockSentinel) {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+        }
+      } catch (e) {}
+    }
+
+    function updateScanBanner(text, pct = null, counterText = '', state = 'RUNNING', showStop = false) {
       const banner = document.getElementById('scanProgressBanner');
+      const fillEl = document.getElementById('scanProgressFill');
       const txtEl = document.getElementById('scanProgressText');
       const cntEl = document.getElementById('scanProgressCounter');
+      const stopBtn = document.getElementById('stopScanBtn');
       if (!banner) return;
 
       clearTimeout(scanBannerHideTimer);
       if (state === 'HIDDEN') {
         banner.classList.remove('open', 'done');
+        if (fillEl) fillEl.style.width = '0%';
         return;
       }
 
       txtEl.textContent = text;
-      cntEl.textContent = counterText;
+      if (pct !== null && !isNaN(pct)) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        if (fillEl) fillEl.style.width = clamped + '%';
+        cntEl.textContent = counterText ? `${clamped}% (${counterText})` : `${clamped}%`;
+      } else {
+        cntEl.textContent = counterText;
+      }
+
+      if (stopBtn) stopBtn.style.display = showStop ? 'inline-block' : 'none';
       banner.classList.add('open');
       banner.classList.toggle('done', state === 'DONE');
 
       if (state === 'DONE') {
+        if (fillEl) fillEl.style.width = '100%';
+        if (stopBtn) stopBtn.style.display = 'none';
         scanBannerHideTimer = setTimeout(() => {
           banner.classList.remove('open', 'done');
+          if (fillEl) fillEl.style.width = '0%';
         }, 2800);
       }
     }
 
-    // Chuẩn hóa tên tệp/thư mục về Unicode NFC viết thường để Android SAF không bao giờ lệch dấu
+    document.getElementById('stopScanBtn').onclick = () => {
+      abortScanRequested = true;
+      updateScanBanner('Đang dừng và lưu phần đã quét...', null, '', 'RUNNING', false);
+    };
+
+    function runWithTimeout(promise, ms = 8000) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), ms))
+      ]);
+    }
+
     function normNFC(str) {
       return String(str || '').normalize('NFC').trim().toLowerCase();
     }
 
-    // Tìm thư mục con bằng vòng lặp dir.values() chuẩn NFC (vượt qua rào cản getDirectoryHandle của Android SAF)
     async function findSubdirByNFC(parentDir, targetName) {
       const targetNorm = normNFC(targetName);
       for await (const entry of parentDir.values()) {
@@ -1596,9 +1650,8 @@
     async function syncIncrementalFromManifest(rootHandle, idxData, oldState) {
       let { videoFiles, thumbMap, previewMap: prevMap, avatarHandles, actorPhotoHandles, tagPhotoHandles } = oldState;
 
-      // 1. Đối chiếu danh sách video trên RAM (1ms)
       const oldVidMap = new Map(videoFiles.map(v => [normNFC(v.fileName), v]));
-      const foldersToScan = new Map(); // dirRelPath -> Set(normFileName)
+      const foldersToScan = new Map();
       const nextVideoFiles = [];
 
       for (const item of (idxData.videos || [])) {
@@ -1617,7 +1670,6 @@
             handle: existing.handle
           });
         } else {
-          // Video mới thêm hoặc vừa chuyển sang thư mục kênh mới -> Đưa thư mục đích vào danh sách cần lấy Handle
           const parts = (item.relPath || '').split('/').filter(Boolean);
           parts.pop();
           const dirRel = parts.join('/');
@@ -1635,42 +1687,42 @@
         }
       }
 
-      // Chỉ mở và duyệt đúng những thư mục kênh có video mới / video chuyển đến
       if (foldersToScan.size > 0) {
         let scannedFolderIdx = 0;
+        const totalFolders = foldersToScan.size;
         const nextVidLookup = new Map(nextVideoFiles.map(v => [normNFC(v.fileName), v]));
 
         for (const [dirRel, neededNamesSet] of foldersToScan.entries()) {
           scannedFolderIdx++;
-          updateScanBanner(`⚡ Đang lấy liên kết thư mục mới: ${dirRel || 'Gốc'}`, `${scannedFolderIdx}/${foldersToScan.size} thư mục`);
+          const pct = 15 + Math.round((scannedFolderIdx / totalFolders) * 55);
+          updateScanBanner(`Cập nhật thư mục: ${dirRel || 'Gốc'}`, pct, `${scannedFolderIdx}/${totalFolders}`);
           try {
             let curDir = rootHandle;
             const parts = dirRel ? dirRel.split('/').filter(Boolean) : [];
             for (const p of parts) {
-              curDir = await findSubdirByNFC(curDir, p);
+              curDir = await runWithTimeout(findSubdirByNFC(curDir, p), 8000);
               if (!curDir) break;
             }
             if (curDir) {
-              for await (const entry of curDir.values()) {
-                if (entry.kind === 'file') {
-                  const fKey = normNFC(entry.name);
-                  if (neededNamesSet.has(fKey) && nextVidLookup.has(fKey)) {
-                    nextVidLookup.get(fKey).handle = entry;
+              await runWithTimeout((async () => {
+                for await (const entry of curDir.values()) {
+                  if (entry.kind === 'file') {
+                    const fKey = normNFC(entry.name);
+                    if (neededNamesSet.has(fKey) && nextVidLookup.has(fKey)) {
+                      nextVidLookup.get(fKey).handle = entry;
+                    }
                   }
                 }
-              }
+              })(), 8000);
             }
           } catch (e) {}
         }
       }
 
-      // Loại bỏ các video không tìm thấy Handle thật để tránh thẻ đen lỗi
       videoFiles = nextVideoFiles.filter(v => v.handle && typeof v.handle !== 'string');
 
-      // 2. Đối chiếu 5 thư mục ảnh (Chỉ quét lại thư mục nào có tên ảnh mới chưa từng có Handle thật)
       const isImg = (n) => IMG_EXTS.some(ext => n.endsWith(ext));
-
-      const syncSimpleAssetFolder = async (folderName, oldMap, jsonNamesList, filterFn) => {
+      const syncSimpleAssetFolder = async (folderName, oldMap, jsonNamesList, filterFn, stepPct) => {
         const nextMap = {};
         let hasNewItem = false;
 
@@ -1685,28 +1737,29 @@
         }
 
         if (hasNewItem) {
-          updateScanBanner(`⚡ Đang cập nhật thư mục ${folderName}/...`, '');
+          updateScanBanner(`Đồng bộ ${folderName}/...`, stepPct);
           try {
-            const subDir = await findSubdirByNFC(rootHandle, folderName);
+            const subDir = await runWithTimeout(findSubdirByNFC(rootHandle, folderName), 8000);
             if (subDir) {
-              for await (const entry of subDir.values()) {
-                if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
-                  const base = normNFC(entry.name.replace(/\.[^/.]+$/, ''));
-                  nextMap[base] = entry;
+              await runWithTimeout((async () => {
+                for await (const entry of subDir.values()) {
+                  if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
+                    const base = normNFC(entry.name.replace(/\.[^/.]+$/, ''));
+                    nextMap[base] = entry;
+                  }
                 }
-              }
+              })(), 8000);
             }
           } catch (e) {}
         }
         return nextMap;
       };
 
-      thumbMap = await syncSimpleAssetFolder('Thumbnails', thumbMap, idxData.thumbs, isImg);
-      prevMap = await syncSimpleAssetFolder('Previews', prevMap, idxData.previews, n => n.endsWith('.webp'));
-      avatarHandles = await syncSimpleAssetFolder('Avatars', avatarHandles, idxData.avatars, isImg);
-      tagPhotoHandles = await syncSimpleAssetFolder('Tags', tagPhotoHandles, idxData.tags, isImg);
+      thumbMap = await syncSimpleAssetFolder('Thumbnails', thumbMap, idxData.thumbs, isImg, 75);
+      prevMap = await syncSimpleAssetFolder('Previews', prevMap, idxData.previews, n => n.endsWith('.webp'), 82);
+      avatarHandles = await syncSimpleAssetFolder('Avatars', avatarHandles, idxData.avatars, isImg, 88);
+      tagPhotoHandles = await syncSimpleAssetFolder('Tags', tagPhotoHandles, idxData.tags, isImg, 92);
 
-      // Đối chiếu thư mục Actors/
       let hasNewActorImg = false;
       const nextActors = {};
       for (const name of (idxData.actors || [])) {
@@ -1735,25 +1788,27 @@
       }
 
       if (hasNewActorImg) {
-        updateScanBanner('⚡ Đang cập nhật thư mục Actors/...', '');
+        updateScanBanner('Đồng bộ Actors/...', 96);
         try {
-          const actDir = await findSubdirByNFC(rootHandle, 'Actors');
+          const actDir = await runWithTimeout(findSubdirByNFC(rootHandle, 'Actors'), 8000);
           if (actDir) {
-            for await (const entry of actDir.values()) {
-              if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
-                const base = entry.name.replace(/\.[^/.]+$/, '').trim();
-                const subM = base.match(/^(.+)_([1-4])$/);
-                if (subM) {
-                  const k = normNFC(subM[1]);
-                  if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
-                  nextActors[k].subs[parseInt(subM[2], 10) - 1] = entry;
-                } else {
-                  const k = normNFC(base);
-                  if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
-                  nextActors[k].main = entry;
+            await runWithTimeout((async () => {
+              for await (const entry of actDir.values()) {
+                if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
+                  const base = entry.name.replace(/\.[^/.]+$/, '').trim();
+                  const subM = base.match(/^(.+)_([1-4])$/);
+                  if (subM) {
+                    const k = normNFC(subM[1]);
+                    if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
+                    nextActors[k].subs[parseInt(subM[2], 10) - 1] = entry;
+                  } else {
+                    const k = normNFC(base);
+                    if (!nextActors[k]) nextActors[k] = { main: null, subs: [] };
+                    nextActors[k].main = entry;
+                  }
                 }
               }
-            }
+            })(), 8000);
           }
         } catch (e) {}
       }
@@ -1788,11 +1843,11 @@
         } catch (e) { return null; }
       };
 
-      // 1. MỞ APP ('CACHE': đọc 3 CSV) & CẬP NHẬT NHANH ('FAST_SYNC': đối chiếu tăng dần với manifest_index.json)
+      // 1. MỞ APP ('CACHE': đọc 3 CSV) & CẬP NHẬT NHANH ('FAST_SYNC': đối chiếu tăng dần)
       if (scanMode === 'CACHE' || scanMode === 'FAST_SYNC') {
         if (scanMode === 'FAST_SYNC') {
-          badge.textContent = '⚡ Đang đồng bộ...';
-          updateScanBanner('⚡ Đang đọc manifest_index.json và các tệp CSV...', 'Bước 1/2');
+          badge.textContent = 'Đồng bộ...';
+          updateScanBanner('Đang đọc mục lục & CSV...', 5);
         }
 
         const [manifestText, actText, csvText, tagCsvText] = await Promise.all([
@@ -1815,7 +1870,6 @@
         }
 
         if (scanMode === 'FAST_SYNC') {
-          // Nếu kho chưa từng quét Lớp 1 (chưa có FileSystemFileHandle thật nào trong IndexedDB) -> Chạy Lớp 1 Full Scan
           const hasAnyRealHandle = videoFiles.some(v => v.handle && typeof v.handle !== 'string');
           if (!manifestText || !hasAnyRealHandle) {
             badge.textContent = badge.dataset.oldVer;
@@ -1824,6 +1878,7 @@
           }
 
           try {
+            updateScanBanner('Đang đối chiếu thay đổi...', 12);
             const idxData = JSON.parse(manifestText);
             const synced = await syncIncrementalFromManifest(rootHandle, idxData, {
               videoFiles, thumbMap, previewMap, avatarHandles, actorPhotoHandles, tagPhotoHandles
@@ -1835,7 +1890,7 @@
             actorPhotoHandles = synced.actorPhotoHandles;
             tagPhotoHandles = synced.tagPhotoHandles;
           } catch (e) {
-            updateScanBanner('', '', 'HIDDEN');
+            updateScanBanner('', null, '', 'HIDDEN');
             alert('⚠️ Tệp manifest_index.json bị lỗi định dạng: ' + e.message);
           }
           badge.textContent = badge.dataset.oldVer;
@@ -1849,37 +1904,40 @@
         }
 
         if (scanMode === 'FAST_SYNC') {
-          updateScanBanner('✅ Cập nhật tăng dần hoàn tất!', `${videoFiles.length} video sẵn sàng`, 'DONE');
+          updateScanBanner('Cập nhật hoàn tất', 100, `${videoFiles.length} video`, 'DONE');
         }
       }
 
       // 2. QUÉT RIÊNG THƯ MỤC TẠM _Moi_tu_android
       if (scanMode === 'ANDROID_INBOX') {
-        badge.textContent = '📥 Đang quét mới...';
-        updateScanBanner('📥 Đang quét thư mục _Moi_tu_android...', '0 video');
+        badge.textContent = 'Đang quét...';
+        updateScanBanner('Đang quét thư mục tạm...', 10, '0 video');
         const freshInbox = [];
         try {
           const inboxDir = await findSubdirByNFC(rootHandle, '_Moi_tu_android');
           if (!inboxDir) throw new Error('Not found');
+          const entries = [];
           for await (const entry of inboxDir.values()) {
             if (entry.kind === 'file' && VIDEO_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
-              freshInbox.push({
-                fileName: entry.name,
-                baseName: entry.name.replace(/\.[^/.]+$/, ''),
-                folderChannel: 'Mới tải (Android)',
-                isShortFolder: false,
-                isAndroidInbox: true,
-                handle: entry
-              });
-              if (freshInbox.length % 5 === 0) {
-                updateScanBanner('📥 Đang quét _Moi_tu_android...', `${freshInbox.length} video`);
-              }
+              entries.push(entry);
             }
           }
-          updateScanBanner('✅ Đã quét xong _Moi_tu_android!', `${freshInbox.length} video mới`, 'DONE');
+          entries.forEach((entry, idx) => {
+            freshInbox.push({
+              fileName: entry.name,
+              baseName: entry.name.replace(/\.[^/.]+$/, ''),
+              folderChannel: 'Mới tải (Android)',
+              isShortFolder: false,
+              isAndroidInbox: true,
+              handle: entry
+            });
+            const pct = 20 + Math.round(((idx + 1) / Math.max(1, entries.length)) * 80);
+            updateScanBanner('Đang quét thư mục tạm...', pct, `${idx + 1}/${entries.length}`);
+          });
+          updateScanBanner('Quét thư mục tạm xong', 100, `${freshInbox.length} video`, 'DONE');
         } catch (e) {
-          updateScanBanner('', '', 'HIDDEN');
-          alert('ℹ️ Chưa có thư mục "_Moi_tu_android" ở gốc kho này.');
+          updateScanBanner('', null, '', 'HIDDEN');
+          alert('Chưa có thư mục "_Moi_tu_android".');
         }
         androidInboxFiles = freshInbox;
         await dbPut('cache', {
@@ -1889,13 +1947,12 @@
         badge.textContent = badge.dataset.oldVer;
       }
 
-      // 3. LỚP 1: FULL SCAN KHỞI TẠO GỐC (Lấy 100% FileSystemFileHandle thật)
+      // 3. LỚP 1: FULL SCAN KHỞI TẠO GỐC
       if (scanMode === 'FULL_BG' || (videoFiles.length === 0 && androidInboxFiles.length === 0)) {
         runFullScanInBackground(rootHandle, wsKey);
         if (videoFiles.length === 0 && androidInboxFiles.length === 0) return;
       }
 
-      // Lọc bỏ các tham chiếu dạng chuỗi cũ nếu còn sót lại để tránh kẹt Android SAF
       videoFiles = videoFiles.filter(v => v.handle && typeof v.handle !== 'string');
 
       await Promise.all(Object.entries(avatarHandles).map(async ([k, handle]) => {
@@ -1981,17 +2038,20 @@
     async function runFullScanInBackground(rootHandle, wsKey) {
       if (isBackgroundScanning) return;
       isBackgroundScanning = true;
+      abortScanRequested = false;
+      await toggleScreenWakeLock(true);
+
       const badge = document.getElementById('appVersionBadge');
       if (!badge.dataset.oldVer) badge.dataset.oldVer = badge.textContent;
-      badge.textContent = '⏳ Quét toàn bộ...';
-      updateScanBanner('⏳ [Lớp 1] Đang quét toàn bộ kho để lấy liên kết gốc...', 'Bước 1/3');
+      badge.textContent = 'Đang quét...';
+      updateScanBanner('Đang đọc CSV & thư mục ảnh...', 2, '', 'RUNNING', true);
 
       const waitIfWatching = async () => {
-        while (isWatchingNow) {
-          badge.textContent = '⏸ Tạm dừng quét';
-          updateScanBanner('⏸ Đang tạm dừng quét để ưu tiên phát video...', '');
+        while (isWatchingNow && !abortScanRequested) {
+          badge.textContent = 'Tạm dừng';
+          updateScanBanner('Tạm dừng quét để phát video...', null, '', 'RUNNING', true);
           await new Promise(r => setTimeout(r, 800));
-          badge.textContent = '⏳ Quét toàn bộ...';
+          badge.textContent = 'Đang quét...';
         }
       };
 
@@ -2009,131 +2069,181 @@
         tagProfiles = {};
         if (tagCsvText) parseTagsCSV(tagCsvText);
 
-        const listFilesInSubdir = async (subName, filterFn) => {
+        const listFilesInSubdir = async (subName, filterFn, stepPct) => {
           const names = [], map = {};
           try {
-            const d = await findSubdirByNFC(rootHandle, subName);
+            const d = await runWithTimeout(findSubdirByNFC(rootHandle, subName), 8000);
             if (!d) return { names, map };
-            updateScanBanner(`⏳ Đang quét thư mục ${subName}/...`, 'Bước 1/3');
-            for await (const entry of d.values()) {
-              await waitIfWatching();
-              if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
-                names.push(entry.name);
-                const base = normNFC(entry.name.replace(/\.[^/.]+$/, ''));
-                map[base] = entry;
-                if (names.length % 100 === 0) {
-                  updateScanBanner(`⏳ Đang quét ${subName}/...`, `${names.length} tệp`);
+            updateScanBanner(`Đang quét ${subName}/...`, stepPct, '', 'RUNNING', true);
+            await runWithTimeout((async () => {
+              for await (const entry of d.values()) {
+                if (abortScanRequested) break;
+                await waitIfWatching();
+                if (entry.kind === 'file' && filterFn(entry.name.toLowerCase())) {
+                  names.push(entry.name);
+                  const base = normNFC(entry.name.replace(/\.[^/.]+$/, ''));
+                  map[base] = entry;
                 }
               }
-            }
+            })(), 15000);
           } catch (e) {}
           return { names, map };
         };
 
         const isImg = (n) => IMG_EXTS.some(ext => n.endsWith(ext));
-        const avRes = await listFilesInSubdir('Avatars', isImg);
-        const thRes = await listFilesInSubdir('Thumbnails', isImg);
-        const prRes = await listFilesInSubdir('Previews', (n) => n.endsWith('.webp'));
-        const tgRes = await listFilesInSubdir('Tags', isImg);
+        const avRes = await listFilesInSubdir('Avatars', isImg, 5);
+        const thRes = await listFilesInSubdir('Thumbnails', isImg, 10);
+        const prRes = await listFilesInSubdir('Previews', (n) => n.endsWith('.webp'), 15);
+        const tgRes = await listFilesInSubdir('Tags', isImg, 18);
 
         const actorNames = [], newActorPhotoHandles = {};
         try {
-          const actDir = await findSubdirByNFC(rootHandle, 'Actors');
+          const actDir = await runWithTimeout(findSubdirByNFC(rootHandle, 'Actors'), 8000);
           if (actDir) {
-            updateScanBanner('⏳ Đang quét thư mục Actors/...', 'Bước 1/3');
-            for await (const entry of actDir.values()) {
-              await waitIfWatching();
-              if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
-                actorNames.push(entry.name);
-                const base = entry.name.replace(/\.[^/.]+$/, '').trim();
-                const subM = base.match(/^(.+)_([1-4])$/);
-                if (subM) {
-                  const k = normNFC(subM[1]);
-                  if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
-                  newActorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = entry;
-                } else {
-                  const k = normNFC(base);
-                  if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
-                  newActorPhotoHandles[k].main = entry;
+            updateScanBanner('Đang quét Actors/...', 22, '', 'RUNNING', true);
+            await runWithTimeout((async () => {
+              for await (const entry of actDir.values()) {
+                if (abortScanRequested) break;
+                await waitIfWatching();
+                if (entry.kind === 'file' && isImg(entry.name.toLowerCase())) {
+                  actorNames.push(entry.name);
+                  const base = entry.name.replace(/\.[^/.]+$/, '').trim();
+                  const subM = base.match(/^(.+)_([1-4])$/);
+                  if (subM) {
+                    const k = normNFC(subM[1]);
+                    if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
+                    newActorPhotoHandles[k].subs[parseInt(subM[2], 10) - 1] = entry;
+                  } else {
+                    const k = normNFC(base);
+                    if (!newActorPhotoHandles[k]) newActorPhotoHandles[k] = { main: null, subs: [] };
+                    newActorPhotoHandles[k].main = entry;
+                  }
                 }
               }
-            }
+            })(), 15000);
           }
         } catch (e) {}
 
-        const freshVideoFiles = [], jsonVideos = [];
+        // Đếm trước số thư mục cấp 1 để tính chính xác % tiến độ
         const IGNORE_DIRS = ['thumbnails', 'avatars', 'actors', 'previews', 'tags', '_moi_tu_android'];
-
-        async function walkVideos(dir, parentFolder = '', relPrefix = '', isShort = false) {
-          for await (const entry of dir.values()) {
-            await waitIfWatching();
-            if (entry.kind === 'file') {
-              const lower = entry.name.toLowerCase();
-              if (VIDEO_EXTS.some(ext => lower.endsWith(ext))) {
-                const dirLow = dir.name.toLowerCase();
-                const isShortFlag = isShort || dirLow === 'shorts';
-                const chName = parentFolder || 'Kho Phim';
-                const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-                const baseName = entry.name.replace(/\.[^/.]+$/, '');
-                freshVideoFiles.push({
-                  fileName: entry.name, baseName, folderChannel: chName,
-                  isShortFolder: isShortFlag, relPath, handle: entry
-                });
-                jsonVideos.push({
-                  fileName: entry.name, baseName, channel: chName,
-                  isShortFolder: isShortFlag, relPath
-                });
-                if (freshVideoFiles.length % 15 === 0) {
-                  updateScanBanner(`⏳ Đang quét kênh: ${chName}`, `Đã thấy ${freshVideoFiles.length} video`);
-                }
-              }
-            } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
-              const dirLow = entry.name.toLowerCase();
-              const nextChannel = (dirLow === 'videos' || dirLow === 'shorts') ? parentFolder : entry.name;
-              const nextPrefix = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-              updateScanBanner(`⏳ Đang mở thư mục: ${nextChannel}`, `Đã thấy ${freshVideoFiles.length} video`);
-              await walkVideos(entry, nextChannel, nextPrefix, isShort || dirLow === 'shorts');
-            }
+        const topDirs = [];
+        const rootFiles = [];
+        for await (const entry of rootHandle.values()) {
+          if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
+            topDirs.push(entry);
+          } else if (entry.kind === 'file' && VIDEO_EXTS.some(ext => entry.name.toLowerCase().endsWith(ext))) {
+            rootFiles.push(entry);
           }
         }
-        await walkVideos(rootHandle);
 
-        updateScanBanner('💾 Đang lưu bộ nhớ đệm trực tiếp...', `${freshVideoFiles.length} video`);
-        const cached = (await dbGet('cache', wsKey)) || {};
-        await dbPut('cache', {
-          videoFiles: freshVideoFiles,
-          androidInboxFiles: cached.androidInboxFiles || [],
-          thumbMap: thRes.map,
-          previewMap: prRes.map,
-          csvMap,
-          avatarHandles: avRes.map,
-          actorProfiles,
-          actorAliasMap,
-          actorPhotoHandles: newActorPhotoHandles,
-          tagPhotoHandles: tgRes.map,
-          tagProfiles
-        }, wsKey);
+        const freshVideoFiles = [], jsonVideos = [];
+        let lastCheckpoint = 0;
 
-        const exported = await exportManifestJsonToDrive(rootHandle, {
-          updatedAt: new Date().toISOString(),
-          videos: jsonVideos,
-          thumbs: thRes.names,
-          previews: prRes.names,
-          avatars: avRes.names,
-          actors: actorNames,
-          tags: tgRes.names
-        });
+        const saveRollingCache = async () => {
+          const cached = (await dbGet('cache', wsKey)) || {};
+          await dbPut('cache', {
+            videoFiles: freshVideoFiles,
+            androidInboxFiles: cached.androidInboxFiles || [],
+            thumbMap: thRes.map,
+            previewMap: prRes.map,
+            csvMap,
+            avatarHandles: avRes.map,
+            actorProfiles,
+            actorAliasMap,
+            actorPhotoHandles: newActorPhotoHandles,
+            tagPhotoHandles: tgRes.map,
+            tagProfiles
+          }, wsKey);
+        };
+
+        // Xử lý file video ở thư mục gốc (nếu có)
+        for (const rf of rootFiles) {
+          const baseName = rf.name.replace(/\.[^/.]+$/, '');
+          freshVideoFiles.push({ fileName: rf.name, baseName, folderChannel: 'Kho Phim', isShortFolder: false, relPath: rf.name, handle: rf });
+          jsonVideos.push({ fileName: rf.name, baseName, channel: 'Kho Phim', isShortFolder: false, relPath: rf.name });
+        }
+
+        async function walkVideos(dir, parentFolder = '', relPrefix = '', isShort = false, basePct = 25, spanPct = 70) {
+          if (abortScanRequested) return;
+          try {
+            await runWithTimeout((async () => {
+              for await (const entry of dir.values()) {
+                if (abortScanRequested) break;
+                await waitIfWatching();
+                if (entry.kind === 'file') {
+                  const lower = entry.name.toLowerCase();
+                  if (VIDEO_EXTS.some(ext => lower.endsWith(ext))) {
+                    const dirLow = dir.name.toLowerCase();
+                    const isShortFlag = isShort || dirLow === 'shorts';
+                    const chName = parentFolder || 'Kho Phim';
+                    const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+                    const baseName = entry.name.replace(/\.[^/.]+$/, '');
+                    freshVideoFiles.push({
+                      fileName: entry.name, baseName, folderChannel: chName,
+                      isShortFolder: isShortFlag, relPath, handle: entry
+                    });
+                    jsonVideos.push({
+                      fileName: entry.name, baseName, channel: chName,
+                      isShortFolder: isShortFlag, relPath
+                    });
+
+                    if (freshVideoFiles.length % 5 === 0) {
+                      updateScanBanner(`Quét kênh: ${chName}`, basePct + spanPct * 0.5, `${freshVideoFiles.length} video`, 'RUNNING', true);
+                    }
+                    if (freshVideoFiles.length - lastCheckpoint >= 80) {
+                      lastCheckpoint = freshVideoFiles.length;
+                      await saveRollingCache();
+                    }
+                  }
+                } else if (entry.kind === 'directory' && !IGNORE_DIRS.includes(entry.name.toLowerCase())) {
+                  const dirLow = entry.name.toLowerCase();
+                  const nextChannel = (dirLow === 'videos' || dirLow === 'shorts') ? parentFolder : entry.name;
+                  const nextPrefix = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+                  await walkVideos(entry, nextChannel, nextPrefix, isShort || dirLow === 'shorts', basePct, spanPct);
+                }
+              }
+            })(), 12000); // Giới hạn 12s mỗi thư mục để không bao giờ bị treo kẹt
+          } catch (e) {}
+        }
+
+        const totalTop = Math.max(1, topDirs.length);
+        for (let i = 0; i < topDirs.length; i++) {
+          if (abortScanRequested) break;
+          const td = topDirs[i];
+          const curPct = 25 + (i / totalTop) * 70;
+          const stepSpan = 70 / totalTop;
+          updateScanBanner(`Đang mở: ${td.name}`, curPct, `${freshVideoFiles.length} video`, 'RUNNING', true);
+          await walkVideos(td, td.name, td.name, td.name.toLowerCase() === 'shorts', curPct, stepSpan);
+        }
+
+        updateScanBanner('Đang lưu dữ liệu...', 97, `${freshVideoFiles.length} video`, 'RUNNING', false);
+        await saveRollingCache();
+
+        let exported = false;
+        if (!abortScanRequested) {
+          exported = await exportManifestJsonToDrive(rootHandle, {
+            updatedAt: new Date().toISOString(),
+            videos: jsonVideos,
+            thumbs: thRes.names,
+            previews: prRes.names,
+            avatars: avRes.names,
+            actors: actorNames,
+            tags: tgRes.names
+          });
+        }
 
         await loadWorkspace(rootHandle, 'CACHE');
-        badge.textContent = exported ? '✅ Đã xuất JSON' : '✅ Quét xong';
+        badge.textContent = badge.dataset.oldVer;
         updateScanBanner(
-          exported ? '✅ [Lớp 1] Quét gốc & xuất manifest_index.json xong!' : '✅ [Lớp 1] Quét gốc hoàn tất!',
-          `${freshVideoFiles.length} video • ${thRes.names.length} thumb`,
+          abortScanRequested ? 'Đã dừng và lưu tạm' : (exported ? 'Quét xong & đã xuất JSON' : 'Quét hoàn tất'),
+          100,
+          `${freshVideoFiles.length} video`,
           'DONE'
         );
-        setTimeout(() => { badge.textContent = badge.dataset.oldVer; }, 2200);
       } finally {
         isBackgroundScanning = false;
+        abortScanRequested = false;
+        await toggleScreenWakeLock(false);
       }
     }
 
@@ -2218,27 +2328,25 @@
         let isWatchingNow = false;
 
     async function fillMissingMetadata() {
+      const missing = allVideos.filter(v => !(v.thumbUrl && v.duration > 0));
+      if (!missing.length) return;
+
       const tempVid = document.createElement('video');
       tempVid.muted = true; tempVid.playsInline = true; tempVid.preload = 'metadata';
       const canvas = document.createElement('canvas');
       canvas.width = 400; canvas.height = 225;
       const ctx = canvas.getContext('2d');
 
-      for (const vid of allVideos) {
-        if (vid.thumbUrl && vid.duration > 0) continue;
-        // Tạm nhường 100% băng thông cáp USB OTG nếu người dùng đang mở xem video
+      for (let i = 0; i < missing.length; i++) {
+        const vid = missing[i];
         while (isWatchingNow) {
           await new Promise(r => setTimeout(r, 800));
         }
-
-      try {
-        const file = await readFileSmart(vid.fileHandle);
-        if (typeof vid.fileHandle === 'string') {
-          const root = await getActiveDirHandle();
-          if (root) resolveHandleByRelPath(root, vid.fileHandle).then(fh => { vid.fileHandle = fh; }).catch(() => {});
-        }
-        if (activePreviewThumb !== container) return;
-        previewUrl = URL.createObjectURL(file);
+        const pct = Math.round(((i + 1) / missing.length) * 100);
+        updateScanBanner('Đang tạo ảnh bìa video mới...', pct, `${i + 1}/${missing.length}`);
+        try {
+          const file = await readFileSmart(vid.fileHandle);
+          const url = URL.createObjectURL(file);
           await new Promise((resolve) => {
             tempVid.src = url;
             tempVid.onloadedmetadata = () => {
@@ -2262,6 +2370,7 @@
           await saveVideoState(vid);
         } catch (e) {}
       }
+      updateScanBanner('Hoàn tất tạo ảnh bìa', 100, `${missing.length} video`, 'DONE');
       if (!isWatchingNow) renderHome();
     }
 
@@ -2980,8 +3089,8 @@
       badge.textContent = '⏳ Đang tải...';
       container.appendChild(badge);
 
-      const pHandle = previewMap[vid.baseName.toLowerCase()];
-      if (pHandle) {
+      const pHandle = previewMap[normNFC(vid.baseName)];
+      if (pHandle && typeof pHandle !== 'string') {
         try {
           const pFile = await readFileSmart(pHandle);
           if (activePreviewThumb !== container) return;
@@ -3105,13 +3214,14 @@
     });
 
       checkHeadphoneAndAutoUnmute();
-        let currentVid = null, currentUrl = null, seriesList = [], activeQueue = [], relatedTopList = [];
+    let currentVid = null, currentUrl = null, seriesList = [], activeQueue = [], relatedTopList = [];
     let lastSaveTime = 0, overlayTimer = null, hudTimer = null, resumeFileName = null;
+    let isRestoringProgress = false; // Khóa bảo vệ mốc thời gian cũ khi video đang nạp
 
     function resetVideoElement() {
       mainVideo.pause();
       mainVideo.removeAttribute('src');
-      mainVideo.load(); // Ép trình duyệt xả sạch khung hình video cũ ngay lập tức, tránh đứng hình
+      mainVideo.load();
       if (currentUrl) {
         URL.revokeObjectURL(currentUrl);
         currentUrl = null;
@@ -3122,13 +3232,13 @@
 
     async function openWatchPage(vid, customQueue = null) {
       isWatchingNow = true;
+      isRestoringProgress = true; // Bật khóa ngay khi bắt đầu mở video
       currentVid = vid;
       if (customQueue !== null) {
         activeQueue = customQueue;
       }
-
       resetVideoElement();
-      unlockSpeed(true);
+      if (!isSpeedLocked) unlockSpeed(true);
       setTouchLock(false);
       errorBox.style.display = 'none';
       document.getElementById('descBox').classList.remove('expanded');
@@ -3136,7 +3246,7 @@
       watchPage.classList.add('open');
       watchPage.scrollTop = 0;
       showOverlay();
-      showHud('⏳ Đang mở video...');
+      showHud('Đang tải video... 0%');
 
       document.getElementById('watchTitle').textContent = vid.title + (vid.episode ? ` [${vid.episode}]` : '');
       document.getElementById('watchChName').textContent = vid.channel;
@@ -3156,13 +3266,13 @@
 
       document.getElementById('descPreview').textContent = vid.desc
         ? vid.desc.slice(0, 75) + (vid.desc.length > 75 ? '...' : '')
-        : 'Chạm để xem diễn viên, thể loại & thông tin...';
+        : 'Chạm để xem mô tả, diễn viên & thể loại...';
 
       let detailsHtml = '';
       if (vid.desc) detailsHtml += `<div>${escapeHtml(vid.desc)}</div>`;
       if (vid.actors.length) {
-        detailsHtml += `<div><div style="color:var(--subtext);font-size:0.78rem;">Diễn viên (Chạm để tìm cùng diễn viên):</div>` +
-          vid.actors.map(a => `<span class="tag-pill actor" onclick="filterFromWatch('${escapeAttr(a)}')">👤 ${escapeHtml(a)}</span>`).join('') + `</div>`;
+        detailsHtml += `<div><div style="color:var(--subtext);font-size:0.78rem;">Diễn viên:</div>` +
+          vid.actors.map(a => `<span class="tag-pill actor" onclick="filterFromWatch('${escapeAttr(a)}')">${escapeHtml(a)}</span>`).join('') + `</div>`;
       }
       if (vid.genres.length) {
         detailsHtml += `<div><div style="color:var(--subtext);font-size:0.78rem;">Thể loại:</div>` +
@@ -3170,7 +3280,6 @@
       }
       document.getElementById('descDetails').innerHTML = detailsHtml || '<div style="color:var(--subtext)">Chưa có thông tin bổ sung.</div>';
 
-      // 1. Danh sách tập cùng Series
       const plBox = document.getElementById('playlistBox');
       const plItems = document.getElementById('playlistItems');
       if (vid.series) {
@@ -3205,20 +3314,41 @@
         plBox.style.display = 'none';
       }
 
-      // 2. Render danh sách Video gợi ý
       renderRelatedVideos(vid);
-
-      // Hiện nút Tiếp nếu còn video trong Series, trong Hàng đợi (Mới/Tiếp tục xem), hoặc có Video gợi ý
       const nextCand = getNextAutoplayVideo();
       nextEpBtn.style.display = nextCand ? 'inline-block' : 'none';
 
-     // 3. Nạp file video tối ưu cho HDD: Phát tức thì + Nạp ngầm vào RAM (<= 200MB) để tua mượt
+      // 3. Nạp file video (<= 300MB: hiện loading kèm % chép xong vào RAM mới phát để tua mượt 0ms)
       try {
         const file = await readFileSmart(vid.fileHandle);
         if (currentVid !== vid) return;
 
-        // Luôn phát ngay lập tức từ luồng HDD (0.1s) để không bao giờ phải chờ đợi đầu vào
-        currentUrl = URL.createObjectURL(file);
+        const RAM_BUFFER_LIMIT = 300 * 1024 * 1024; // Đúng 300MB đã chốt
+        if (file.size <= RAM_BUFFER_LIMIT) {
+          // Đọc theo luồng để cập nhật % tiến độ thực tế trên màn hình loading
+          const reader = file.stream().getReader();
+          const chunks = [];
+          let loadedBytes = 0;
+          const totalBytes = Math.max(1, file.size);
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (currentVid !== vid) { reader.cancel().catch(() => {}); return; }
+            if (done) break;
+            chunks.push(value);
+            loadedBytes += value.byteLength;
+            const pct = Math.min(99, Math.round((loadedBytes / totalBytes) * 100));
+            seekHud.textContent = `Đang tải video... ${pct}%`;
+            seekHud.style.display = 'block';
+          }
+
+          const memBlob = new Blob(chunks, { type: file.type || 'video/mp4' });
+          currentUrl = URL.createObjectURL(memBlob);
+        } else {
+          // Video lớn > 300MB: Phát trực tiếp từ luồng HDD
+          currentUrl = URL.createObjectURL(file);
+        }
+
         mainVideo.muted = isUserMuted;
         mainVideo.src = currentUrl;
 
@@ -3228,6 +3358,7 @@
           const detQ = detectQualityLabel(mainVideo.videoWidth, mainVideo.videoHeight);
           if (detQ && vid.quality !== detQ) { vid.quality = detQ; saveVideoState(vid); }
           seekSlider.max = mainVideo.duration;
+
           if (vid.progress > 1 && vid.progress < vid.duration - 5) {
             mainVideo.currentTime = vid.progress;
             showHud(`Tiếp tục từ ${formatTime(vid.progress)}`);
@@ -3238,37 +3369,23 @@
               saveVideoState(vid);
             }
           }
+          isRestoringProgress = false; // Đã khôi phục xong mốc cũ -> Cho phép ghi nhận tiến độ mới
+          // Khôi phục lại tốc độ đã khóa từ video trước (nếu có)
+          if (isSpeedLocked && lockedPlaybackRate > 1.0) {
+            setPlaybackSpeed(lockedPlaybackRate, true, '');
+          }
+
           checkHeadphoneAndAutoUnmute();
           mainVideo.play().catch(() => {});
           playPauseBtn.textContent = '⏸';
-
-          // Nếu video <= 200MB, âm thầm chép toàn bộ vào RAM trong lúc đang phát để sau vài giây tua mượt 0ms
-          const HDD_RAM_LIMIT = 200 * 1024 * 1024; // 200MB
-          if (file.size <= HDD_RAM_LIMIT) {
-            file.arrayBuffer().then(buf => {
-              if (currentVid !== vid || mainVideo.paused) return;
-              const curTime = mainVideo.currentTime;
-              const curRate = mainVideo.playbackRate;
-              const memBlob = new Blob([buf], { type: file.type || 'video/mp4' });
-              const newRamUrl = URL.createObjectURL(memBlob);
-
-              mainVideo.src = newRamUrl;
-              mainVideo.onloadedmetadata = () => {
-                mainVideo.currentTime = curTime;
-                mainVideo.playbackRate = curRate;
-                mainVideo.play().catch(() => {});
-                if (currentUrl) URL.revokeObjectURL(currentUrl);
-                currentUrl = newRamUrl;
-              };
-            }).catch(() => {});
-          }
         };
       } catch (e) {
         resumeFileName = vid.fileName;
-        document.getElementById('errorMsg').textContent = '⚠️ Không đọc được file video. Ổ cứng có thể vừa bị ngắt kết nối.';
+        document.getElementById('errorMsg').textContent = 'Không đọc được tệp video.';
         errorBox.style.display = 'flex';
       }
-     }
+    }
+
     function renderRelatedVideos(cur) {
       const relBox = document.getElementById('relatedBox');
       const relItems = document.getElementById('relatedItems');
@@ -3402,14 +3519,16 @@
    async function closeWatchPage() {
       isWatchingNow = false;
       if (currentVid) {
-        if (!currentVid.isShort && mainVideo.currentTime > 1) {
+        // Chỉ cập nhật progress mới khi video đã nạp và nhảy xong tới mốc cũ (!isRestoringProgress)
+        if (!isRestoringProgress && !currentVid.isShort && mainVideo.currentTime > 1) {
           currentVid.progress = mainVideo.currentTime;
         }
-        if (mainVideo.duration > 0 && !isNaN(mainVideo.duration)) {
+        if (!isRestoringProgress && mainVideo.duration > 0 && !isNaN(mainVideo.duration)) {
           currentVid.duration = mainVideo.duration;
         }
         await saveVideoState(currentVid);
       }
+      isRestoringProgress = false;
       unlockSpeed(true);
       setTouchLock(false);
       mainVideo.pause();
@@ -3456,26 +3575,41 @@
       }
     };
 
-    let isScrubbing = false, lastScrubSeek = 0;
+    let isScrubbing = false, lastScrubSeek = 0, wasMutedBeforeScrub = false;
+
+    function beginSilentScrub() {
+      if (!isScrubbing) {
+        isScrubbing = true;
+        wasMutedBeforeScrub = mainVideo.muted;
+        mainVideo.muted = true; // Tắt tiếng tạm thời khi tua để giải mã frame mượt
+      }
+    }
+
+    function endSilentScrub() {
+      if (isScrubbing) {
+        isScrubbing = false;
+        mainVideo.muted = wasMutedBeforeScrub ? true : isUserMuted;
+      }
+    }
 
     mainVideo.ontimeupdate = () => {
-      if (!currentVid || isScrubbing) return;
+      if (!currentVid || isScrubbing || isRestoringProgress) return;
       seekSlider.value = mainVideo.currentTime;
       timeDisplay.textContent = `${formatTime(mainVideo.currentTime)} / ${formatTime(mainVideo.duration)}`;
       if (Date.now() - lastSaveTime > 2000) {
         lastSaveTime = Date.now();
-       currentVid.progress = currentVid.isShort ? 1 : mainVideo.currentTime;
+        currentVid.progress = currentVid.isShort ? 1 : mainVideo.currentTime;
         saveVideoState(currentVid);
       }
     };
 
-    // Tua trên thanh trượt: Cập nhật khung hình theo thời gian thực (throttle 100ms)
+    // 1. Tua trên thanh trượt: Tắt tiếng tạm thời + Cập nhật frame mỗi 45ms
     seekSlider.addEventListener('input', () => {
-      isScrubbing = true;
+      beginSilentScrub();
       const target = Number(seekSlider.value);
       timeDisplay.textContent = `${formatTime(target)} / ${formatTime(mainVideo.duration)}`;
       showHud(formatTime(target));
-      if (Date.now() - lastScrubSeek > 100) {
+      if (Date.now() - lastScrubSeek > 45) {
         lastScrubSeek = Date.now();
         mainVideo.currentTime = target;
       }
@@ -3483,7 +3617,7 @@
     });
     seekSlider.addEventListener('change', () => {
       mainVideo.currentTime = Number(seekSlider.value);
-      isScrubbing = false;
+      endSilentScrub();
     });
 
     playPauseBtn.onclick = () => {
@@ -3534,10 +3668,10 @@
     document.getElementById('touchLockBtn').onclick = (e) => { e.stopPropagation(); setTouchLock(true); };
     unlockTouchBtn.onclick = (e) => { e.stopPropagation(); setTouchLock(false); showOverlay(); };
 
-    // Lock 2.0x Speed Logic
-        // --- Multi-Speed Logic (1.0x -> 4.0x | Hold + Drag X to adjust | Drag Down to Lock) ---
+    // Multi-Speed Logic + Ghi nhớ tốc độ đã khóa cho tập/video tiếp theo
     const SPEED_STEPS = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0];
     let isSpeedLocked = false;
+    let lockedPlaybackRate = 1.0;
     let currentHoldSpeed = 2.0;
     const speedBtn = document.getElementById('speedBtn');
     const lock2xBadge = document.getElementById('lock2xBadge');
@@ -3546,6 +3680,7 @@
       mainVideo.playbackRate = rate;
       speedBtn.textContent = rate.toFixed(rate % 1 === 0 ? 1 : 2).replace(/\.00$/, '.0') + 'x';
       isSpeedLocked = locked && rate !== 1.0;
+      lockedPlaybackRate = isSpeedLocked ? rate : 1.0;
 
       if (isSpeedLocked) {
         lock2xBadge.textContent = `⏩ ${speedBtn.textContent}`;
@@ -3565,7 +3700,6 @@
       setPlaybackSpeed(1.0, false, silent ? '' : '▶ Tốc độ');
     }
 
-    // Nút tốc độ trên thanh điều khiển: Chạm để xoay vòng tốc độ & khóa luôn mức đó
     speedBtn.onclick = (e) => {
       e.stopPropagation();
       const curIdx = SPEED_STEPS.findIndex(s => Math.abs(s - mainVideo.playbackRate) < 0.05);
@@ -3574,7 +3708,6 @@
       showOverlay();
     };
 
-    // Lăn con lăn chuột trực tiếp trên nút tốc độ để tăng/giảm từng nấc
     speedBtn.addEventListener('wheel', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -3598,7 +3731,7 @@
       overlayTimer = setTimeout(() => { if (!mainVideo.paused) playerOverlay.classList.add('hidden'); }, 3000);
     }
 
-        // 1. Lăn con lăn chuột (Wheel) -> Tua trượt mượt tỷ lệ thuận với tốc độ lăn (giống kéo thanh cảm ứng)
+    // 2. Lăn con lăn chuột (Wheel) -> CHỈ tua khi con trỏ nằm trong khung #videoStage + Tắt tiếng + 45ms
     let wheelAccumSec = 0;
     let wheelBaseTime = 0;
     let wheelCommitTimer = null;
@@ -3606,7 +3739,8 @@
 
     function handleMouseWheelSeek(e) {
       if (!watchPage.classList.contains('open') || isTouchLocked) return;
-      if (e.target && e.target.closest && (e.target.closest('.watch-side-col') || e.target.closest('#speedBtn'))) return;
+      // Chỉ cho phép lăn chuột tua khi con trỏ nằm đúng bên trong vùng khung hình #videoStage (và không nằm trên nút tốc độ)
+      if (!e.target || !e.target.closest || !e.target.closest('#videoStage') || e.target.closest('#speedBtn')) return;
 
       e.preventDefault();
       e.stopPropagation();
@@ -3617,13 +3751,11 @@
       if (!wheelCommitTimer) {
         wheelBaseTime = mainVideo.currentTime;
         wheelAccumSec = 0;
-        isScrubbing = true;
+        beginSilentScrub();
       }
 
-      // Chuẩn hóa giá trị delta (vì chuột trên Android thường gửi deltaY khoảng 20-100 mỗi khấc)
-      // Lăn lên (rawDelta < 0) = tua tới (+) | Lăn xuống (rawDelta > 0) = tua lùi (-)
       const normalized = Math.sign(rawDelta) * Math.min(120, Math.abs(rawDelta));
-      const secDelta = -(normalized * 0.04); // Lăn nhẹ ~1-2s, lăn nhanh ~5-15s/nhịp
+      const secDelta = -(normalized * 0.04);
       wheelAccumSec += secDelta;
 
       const targetTime = Math.max(0, Math.min(mainVideo.duration || 0, wheelBaseTime + wheelAccumSec));
@@ -3633,7 +3765,7 @@
       timeDisplay.textContent = `${formatTime(targetTime)} / ${formatTime(mainVideo.duration)}`;
       showHud(`${roundedSec >= 0 ? '+' : ''}${roundedSec}s\n${formatTime(targetTime)}`);
 
-      if (Date.now() - lastWheelSeek > 140) {
+      if (Date.now() - lastWheelSeek > 45) {
         lastWheelSeek = Date.now();
         mainVideo.currentTime = targetTime;
       }
@@ -3641,14 +3773,15 @@
       clearTimeout(wheelCommitTimer);
       wheelCommitTimer = setTimeout(() => {
         mainVideo.currentTime = targetTime;
-        isScrubbing = false;
+        endSilentScrub();
         wheelCommitTimer = null;
         wheelAccumSec = 0;
-      }, 220);
+      }, 180);
     }
     document.addEventListener('wheel', handleMouseWheelSeek, { passive: false, capture: true });
     videoStage.addEventListener('contextmenu', (e) => e.preventDefault());
     videoStage.addEventListener('dragstart', (e) => e.preventDefault());
+
        // --- Touch Gestures: Vuốt ngang = Seek | Giữ = 2.0x -> Trượt ngang đổi nấc (1.25x-4.0x) -> Vuốt xuống khóa ---
     let touchStartX = 0, touchStartY = 0, touchStartTime = 0, holdStartX = 0;
     let gestureMode = 'NONE', swipeTargetTime = 0, lastTapTime = 0, holdTimer = null, lastSwipeSeek = 0;
@@ -4610,12 +4743,13 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
       await playShortAtIndex(currentShortIdx);
     }
 
-    async function playShortAtIndex(idx) {
+        async function playShortAtIndex(idx) {
       currentShortIdx = idx;
       const vid = shortsPlaylist[idx];
-      setShortsSpeed2x(false, false);
+      if (!isShorts2xLocked) {
+        setShortsSpeed2x(false, false);
+      }
       showShortsOverlay();
-
       document.getElementById('shortsCounter').textContent = `${idx + 1} / ${shortsPlaylist.length}`;
       document.getElementById('shortsChannel').textContent = `@${vid.channel}`;
       document.getElementById('shortsTitle').textContent = vid.title;
@@ -4667,6 +4801,9 @@ enableMouseHorizontalScroll(document.getElementById('newRow'));
           shortsSeekSlider.max = shortsVideo.duration || 100;
           shortsTimeDisplay.textContent = `00:00 / ${formatTime(shortsVideo.duration)}`;
           if (vid.progress === 0) { vid.progress = 1; saveVideoState(vid); }
+          if (isShorts2xLocked) {
+            shortsVideo.playbackRate = 2.0;
+          }
           shortsVideo.play().then(() => {
             shortsPlayPauseBtn.textContent = '⏸';
           }).catch(() => {
