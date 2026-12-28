@@ -692,7 +692,7 @@ async function syncIncrementalFromManifest(rootHandle, idxData, oldState) {
     if (hasNewItem) {
       updateScanBanner(`Đồng bộ ${folderName}/...`, stepPct);
       try {
-        const subDir = await runWithTimeout(findSubdirByNFC(rootHandle, folderName), 8000);
+        const subDir = await runWithTimeout(findSubdirByNFC(rootHandle, folderName), 25000);
         if (subDir) {
           await runWithTimeout((async () => {
             for await (const entry of subDir.values()) {
@@ -701,9 +701,12 @@ async function syncIncrementalFromManifest(rootHandle, idxData, oldState) {
                 nextMap[base] = entry;
               }
             }
-          })(), 8000);
+          })(), 25000);
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn(`Lỗi/Timeout khi đọc thư mục ${folderName}:`, e);
+        return { ...oldMap, ...nextMap };
+      }
     }
     return nextMap;
   };
@@ -743,7 +746,7 @@ async function syncIncrementalFromManifest(rootHandle, idxData, oldState) {
   if (hasNewActorImg) {
     updateScanBanner('Đồng bộ Actors/...', 97);
     try {
-      const actDir = await runWithTimeout(findSubdirByNFC(rootHandle, 'Actors'), 8000);
+      const actDir = await runWithTimeout(findSubdirByNFC(rootHandle, 'Actors'), 25000);
       if (actDir) {
         await runWithTimeout((async () => {
           for await (const entry of actDir.values()) {
@@ -761,11 +764,16 @@ async function syncIncrementalFromManifest(rootHandle, idxData, oldState) {
               }
             }
           }
-        })(), 8000);
+        })(), 25000);
       }
-    } catch (e) {}
+      actorPhotoHandles = nextActors;
+    } catch (e) {
+      console.warn('Lỗi/Timeout khi đọc thư mục Actors:', e);
+      actorPhotoHandles = { ...actorPhotoHandles, ...nextActors };
+    }
+  } else {
+    actorPhotoHandles = nextActors;
   }
-  actorPhotoHandles = nextActors;
 
   return { videoFiles, thumbMap, previewMap: prevMap, avatarHandles, actorPhotoHandles, tagPhotoHandles };
 }
@@ -927,7 +935,11 @@ async function loadWorkspace(rootHandle, scanMode = 'CACHE') {
 
     const rawThumb = thumbMap[normNFC(vf.baseName)];
     const thumbHandle = (rawThumb && typeof rawThumb !== 'string') ? rawThumb : null;
-    const thumbUrl = saved.autoThumb || null;
+    const thumbUrl = thumbHandle ? null : (saved.autoThumb || null);
+    if (thumbHandle && saved.autoThumb) {
+      saved.autoThumb = null;
+      dbPut('videos', saved).catch(() => {});
+    }
 
     const rawActors = splitMultiTags(row.dien_vien);
     const normalizedActors = [...new Set(rawActors.map(resolveActorName))];
