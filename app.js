@@ -523,7 +523,6 @@ function renderHome() {
   }
   appendNextBatch();
 }
-
 let activePreviewThumb = null;
 
 function appendNextBatch() {
@@ -537,6 +536,14 @@ function appendNextBatch() {
   const frag = document.createDocumentFragment();
   const showGroupHeaders = (sortMode === 'channel' && activeChannel === 'ALL' && !searchQuery.trim());
 
+// === Đoạn thay thế ===
+  const channelCountsMap = new Map();
+  if (showGroupHeaders) {
+    for (const v of currentFilteredList) {
+      channelCountsMap.set(v.channel, (channelCountsMap.get(v.channel) || 0) + 1);
+    }
+  }
+
   nextSlice.forEach((vid) => {
     if (showGroupHeaders) {
       if (vid.channel !== lastRenderedChannelGroup) {
@@ -547,13 +554,12 @@ function appendNextBatch() {
         const avHtml = av
           ? `<img class="yt-avatar" style="width:26px;height:26px;" src="${av}" alt="" draggable="false">`
           : `<div class="yt-avatar" style="width:26px;height:26px;font-size:0.78rem;">${escapeHtml(vid.channel.charAt(0).toUpperCase())}</div>`;
-        const countInCh = currentFilteredList.filter(v => v.channel === vid.channel).length;
+        const countInCh = channelCountsMap.get(vid.channel) || 0;
         headerEl.innerHTML = `${avHtml}<span>${escapeHtml(vid.channel)}</span><span class="channel-group-count">${countInCh}</span>`;
         headerEl.onclick = () => setChannel(vid.channel);
         frag.appendChild(headerEl);
       }
     }
-
     const card = document.createElement('div');
     card.className = 'card';
     card.dataset.file = vid.fileName;
@@ -821,12 +827,24 @@ let currentVid = null, currentUrl = null, seriesList = [], activeQueue = [], rel
 let lastSaveTime = 0, overlayTimer = null, hudTimer = null, resumeFileName = null;
 let isRestoringProgress = false;
 
+let overlayDepth = 0;
+let isProgrammaticBack = false;
+
 function pushOverlayHistoryState(tagName) {
   try {
-    if (!history.state || history.state.overlay !== tagName) {
-      history.pushState({ overlay: tagName }, '');
-    }
+    overlayDepth++;
+    history.pushState({ overlay: tagName, depth: overlayDepth }, '');
   } catch (e) {}
+}
+
+function popOverlayHistoryIfNeeded(fromPopState) {
+  if (!fromPopState && overlayDepth > 0) {
+    overlayDepth--;
+    isProgrammaticBack = true;
+    try { history.back(); } catch (e) { isProgrammaticBack = false; }
+  } else if (fromPopState && overlayDepth > 0) {
+    overlayDepth--;
+  }
 }
 
 function resetVideoElement() {
@@ -1137,9 +1155,7 @@ async function closeWatchPage(fromPopState = false) {
   if (currentUrl) { URL.revokeObjectURL(currentUrl); currentUrl = null; }
   exitLandscapeFullscreen();
   watchPage.classList.remove('open');
-  if (!fromPopState && history.state && history.state.overlay === 'watch') {
-    history.back();
-  }
+  popOverlayHistoryIfNeeded(fromPopState);
   renderHome();
   pumpImgQueue();
 }
@@ -1928,7 +1944,7 @@ function closeAdvancedSearch(fromPopState = false) {
   const page = document.getElementById('advancedSearchPage');
   if (!page.classList.contains('open')) return;
   page.classList.remove('open');
-  if (!fromPopState && history.state && history.state.overlay === 'adv') history.back();
+  popOverlayHistoryIfNeeded(fromPopState);
 }
 
 function clearAdvancedFilters() {
@@ -2085,6 +2101,10 @@ function getQueuedChannelOverride(fileName) {
 function updateExportMoveBtnUI() {
   const count = Object.keys(moveChannelQueue).length;
   const btn = document.getElementById('exportMoveQueueBtn');
+  const moreBtn = document.getElementById('moreMenuBtn');
+  if (moreBtn) {
+    moreBtn.classList.toggle('has-pending-queue', count > 0);
+  }
   if (!btn) return;
   if (count > 0) {
     btn.style.display = 'flex';
@@ -2116,7 +2136,7 @@ function closeMoveChannelModal(fromPopState = false) {
   const modal = document.getElementById('moveChannelModal');
   if (!modal.classList.contains('open')) return;
   modal.classList.remove('open');
-  if (!fromPopState && history.state && history.state.overlay === 'move_ch') history.back();
+  popOverlayHistoryIfNeeded(fromPopState);
 }
 
 function renderMoveChannelList(filterText) {
@@ -2448,7 +2468,7 @@ function closeShortsPlayer(fromPopState = false) {
   shortsVideo.load();
   if (shortsUrl) { URL.revokeObjectURL(shortsUrl); shortsUrl = null; }
   shortsPage.classList.remove('open');
-  if (!fromPopState && history.state && history.state.overlay === 'shorts') history.back();
+  popOverlayHistoryIfNeeded(fromPopState);
   renderHome();
   pumpImgQueue();
 }
@@ -2598,6 +2618,10 @@ document.getElementById('libTabTags').onclick = () => {
 
 // === BẮT SỰ KIỆN NÚT BACK ANDROID (POPSTATE) & PHÍM ESCAPE / SPACE ===
 window.addEventListener('popstate', () => {
+  if (isProgrammaticBack) {
+    isProgrammaticBack = false;
+    return;
+  }
   if (document.getElementById('moveChannelModal').classList.contains('open')) {
     closeMoveChannelModal(true);
     return;
@@ -2614,6 +2638,7 @@ window.addEventListener('popstate', () => {
     closeAdvancedSearch(true);
     return;
   }
+  overlayDepth = 0;
 });
 
 document.addEventListener('keydown', (e) => {
@@ -2693,7 +2718,12 @@ if ('serviceWorker' in navigator) {
       updateBubbleVisibility();
     }
   }, { passive: true });
-
+window.addEventListener('wheel', () => {
+    if (!hasPhysicalMouse) {
+      hasPhysicalMouse = true;
+      updateBubbleVisibility();
+    }
+  }, { passive: true });
   window.addEventListener('resize', updateBubbleVisibility);
   updateBubbleVisibility();
 
