@@ -61,13 +61,20 @@ function createLazyImgFromHandle(handle, className, fallbackText) {
   wrap.className = className;
   wrap.textContent = fallbackText;
   if (handle) {
-    readFileSmart(handle).then(f => {
-      const img = document.createElement('img');
-      img.className = className;
-      img.src = URL.createObjectURL(f);
-      img.draggable = false;
-      wrap.replaceWith(img);
-    }).catch(() => {});
+    const tryLoadImg = (attempt = 0) => {
+      readFileSmart(handle).then(f => {
+        const img = document.createElement('img');
+        img.className = className;
+        img.src = URL.createObjectURL(f);
+        img.draggable = false;
+        wrap.replaceWith(img);
+      }).catch(() => {
+        if (attempt < 2) {
+          setTimeout(() => tryLoadImg(attempt + 1), attempt === 0 ? 450 : 1000);
+        }
+      });
+    };
+    tryLoadImg(0);
   }
   return wrap;
 }
