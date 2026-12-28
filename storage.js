@@ -1,16 +1,37 @@
 ﻿// Tự động đọc số phiên bản từ dòng CACHE_NAME bên trong file sw.js
-fetch('./sw.js', { cache: 'no-store' })
-  .then(r => r.text())
-  .then(txt => {
-    const m = txt.match(/CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
-    if (m) {
-      const ver = m[1].match(/v\d+[\w.-]*/i);
-      document.getElementById('appVersionBadge').textContent = ver ? ver[0] : m[1];
-    }
-  })
-  .catch(() => {
-    document.getElementById('appVersionBadge').textContent = 'offline';
-  });
+(function initVersionBadge() {
+  const verBadge = document.getElementById('appVersionBadge');
+  if (!verBadge) return;
+
+  fetch('./sw.js', { cache: 'no-store' })
+    .then(r => r.text())
+    .then(txt => {
+      const m = txt.match(/CACHE_NAME\s*=\s*['"]([^'"]+)['"]/);
+      if (m) {
+        const ver = m[1].match(/v\d+[\w.-]*/i);
+        verBadge.textContent = ver ? ver[0] : m[1];
+      }
+    })
+    .catch(() => {
+      verBadge.textContent = 'offline';
+    });
+
+  verBadge.title = 'Bấm để kiểm tra và ép cập nhật phiên bản mới';
+  verBadge.onclick = async () => {
+    if (!confirm('Xóa bộ nhớ đệm ứng dụng và tải lại phiên bản mới nhất?')) return;
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.unregister()));
+      }
+    } catch (e) {}
+    window.location.reload(true);
+  };
+})();
 
 const DB_NAME = 'MyTubeOfflineDB_v3';
 let db;
@@ -178,6 +199,41 @@ function applyThumbUrlToAllMatchingImgs(fileName, url) {
   });
 }
 
+// === Đoạn thay thế ===
+const MAX_CACHED_THUMB_URLS = 150;
+const thumbLruTracker = [];
+
+function registerThumbBlobLru(vidObj, url) {
+  if (!vidObj || !url || !url.startsWith('blob:')) return;
+  const existingIdx = thumbLruTracker.indexOf(vidObj);
+  if (existingIdx !== -1) thumbLruTracker.splice(existingIdx, 1);
+  thumbLruTracker.push(vidObj);
+
+  while (thumbLruTracker.length > MAX_CACHED_THUMB_URLS) {
+    const oldest = thumbLruTracker.shift();
+    if (oldest && oldest.thumbUrl && oldest.thumbUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(oldest.thumbUrl);
+      oldest.thumbUrl = null;
+    }
+  }
+}
+
+function revokeAllVideoThumbs() {
+  while (thumbLruTracker.length > 0) {
+    const item = thumbLruTracker.pop();
+    if (item && item.thumbUrl && item.thumbUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(item.thumbUrl);
+      item.thumbUrl = null;
+    }
+  }
+  allVideos.forEach(v => {
+    if (v.thumbUrl && v.thumbUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(v.thumbUrl);
+      v.thumbUrl = null;
+    }
+  });
+}
+
 function enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl = null, attempt = 0, vidObj = null) {
   if (!handleOrPath || !imgEl) return;
   const targetFileName = vidObj ? vidObj.fileName : (imgEl.dataset.vfile || '');
@@ -185,6 +241,7 @@ function enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl = null, attempt = 0, 
   if (vidObj) {
     if (vidObj.thumbUrl) {
       imgEl.src = vidObj.thumbUrl;
+      registerThumbBlobLru(vidObj, vidObj.thumbUrl);
       return;
     }
     if (vidObj._thumbLoading && attempt === 0) return;
@@ -198,6 +255,7 @@ function enqueueThumbLoad(handleOrPath, imgEl, onLoadedUrl = null, attempt = 0, 
       if (vidObj) {
         vidObj.thumbUrl = url;
         vidObj._thumbLoading = false;
+        registerThumbBlobLru(vidObj, url);
       }
       if (onLoadedUrl) onLoadedUrl(url);
       if (targetFileName) {
