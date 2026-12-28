@@ -604,3 +604,20 @@ body.modal-open #scrollBubblePill { display: none !important; }
   color: #69f0ae; padding: 9px 12px; border-radius: 10px; font-weight: 600; cursor: pointer;
   display: none; align-items: center; gap: 8px;
 }
+/* === Dòng trên (giữ nguyên) === */
+.mc-new-btn {
+  background: rgba(0, 200, 83, 0.16); border: 1px solid rgba(0, 200, 83, 0.45);
+  color: #69f0ae; padding: 9px 12px; border-radius: 10px; font-weight: 600; cursor: pointer;
+  display: none; align-items: center; gap: 8px;
+}
+
+/* === Bổ sung mới ở cuối styles.css === */
+#appVersionBadge { cursor: pointer; transition: background 0.15s, color 0.15s; }
+#appVersionBadge:hover { background: #383838; color: #fff; }
+
+#moreMenuBtn { position: relative; }
+#moreMenuBtn.has-pending-queue::after {
+  content: ''; position: absolute; top: 4px; right: 4px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); border: 1.5px solid #141414;
+}
